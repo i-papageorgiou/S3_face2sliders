@@ -1,0 +1,36 @@
+[project]
+name = "face2sliders"
+version = "0.1.0"
+description = "Estimate Sims 3 CAS facial slider values (MasterController scale) from a photo of a face."
+readme = "README.md"
+authors = [
+    { name = "Ilias Papageorgiou", email = "thg9npb5ck@privaterelay.appleid.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.3",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+face2sliders = "face2sliders.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.7,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.16.10",
+]

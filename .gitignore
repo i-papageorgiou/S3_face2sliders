@@ -1,0 +1,37 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+
+# Local config (machine-specific paths)
+config.local.toml
+
+# Never commit game or mod assets, or data derived from them (see docs/HANDOFF §7)
+data/*
+!data/.gitkeep
+*.package
+*.sims3pack
+*.Sims3Pack
+*.sim
+*.dbc
+
+# Test photos and evaluation outputs
+photos/
+eval_outputs/
+
+# Model weights
+*.pth
+*.pt
+*.onnx
+*.ckpt
+*.pkl

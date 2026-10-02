@@ -1,0 +1,20 @@
+# Copy to config.local.toml (git-ignored) and edit for your machine.
+# Environment variables F2S_GAME_DIR and F2S_MODS_DIR override the paths below.
+#
+# The game is installed on Windows. When developing on another machine, point
+# these at a copied or network-mounted folder instead.
+
+# Sims 3 base game install (contains GameData/, and expansion folders alongside it).
+game_install_dir = "C:/Program Files (x86)/Electronic Arts/The Sims 3"
+
+# Custom content folder scanned for custom slider mods.
+mods_dir = "C:/Users/<you>/Documents/Electronic Arts/The Sims 3/Mods/Packages"
+
+# Where extracted datasets are written. Never commit its contents.
+data_dir = "data"
+
+# NRaas MasterController slider-range multiplier you play with.
+mastercontroller_multiplier = 1.0
+
+# Maximum number of non-zero sliders to report.
+max_sliders = 25
