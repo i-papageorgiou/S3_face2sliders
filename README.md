@@ -4,6 +4,9 @@ Takes a photo of a real person's face and recommends Sims 3 Create-a-Sim facial 
 
 It covers face **shape** only. Hair, skin, eyes, brows, makeup and body are out of scope. It never writes to game files, saves or Sim files.
 
+The facial recognition is sourced from Google's MediaPipe Face Mesh [https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker]
+
+
 **Phase:** research and feasibility. The full plan is in [docs/HANDOFF_sims3_face_to_sliders.md](docs/HANDOFF_sims3_face_to_sliders.md).
 
 ## Setup
