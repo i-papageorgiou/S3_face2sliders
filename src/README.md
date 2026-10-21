@@ -19,10 +19,12 @@ src/face2sliders/
 ├── config.py           Resolves game/Mods paths and user settings
 │
 │   Step 1: read in the face
-├── reconstruction/     photo -> 3D face
+├── face_digestion/     photo -> 3D face
 │
-│   Step 2: apply it to Sims 3
+│   Step 2: initialize understanding of sims 3 facial data
 ├── extraction/         read the Sims head and slider data out of .package files
+|
+│   Step 3: apply it to Sims 3
 ├── correspondence/     line the 3D face up with the Sims head
 ├── fit/                solve for slider weights
 ├── mapping/            slider weight <-> MasterController number
