@@ -1,0 +1,281 @@
+/* Sims 3 look for the CAS Studio mock-up. */
+
+@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap");
+
+:root {
+  --sky-1: #dcedfa;
+  --sky-2: #a2cdee;
+  --sky-3: #6aa9dc;
+  --blue: #1a6cc0;
+  --blue-dark: #0b427f;
+  --blue-deep: #062d5a;
+  --blue-light: #58ade6;
+  --navy: #0a2a55;
+  --navy-deep: #061a38;
+  --chrome: #cfe2f4;
+  --cyan: #3fd0f5;
+  --green: #6ad43f;
+  --green-dark: #2e9a1c;
+  --green-deep: #1d6f10;
+  --amber: #ffc53a;
+  --red: #e5524a;
+  --ink: #17324d;
+  --muted: #5b7a96;
+  --line: #a7d3f0;
+  --panel: rgba(255, 255, 255, 0.9);
+  --panel-solid: #ffffff;
+  --well: #e3f2fc;
+  --skin: #f1c7a3;
+  --skin-line: #c58a66;
+  --radius: 18px;
+  --shadow: 0 0 0 1px var(--line), 0 10px 28px rgba(16, 78, 140, 0.22);
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 55%);
+}
+
+* { box-sizing: border-box; }
+
+[hidden] { display: none !important; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: "Nunito", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+  background-color: var(--sky-1);
+  background-image:
+    radial-gradient(circle at 12% 18%, rgba(255, 255, 255, 0.9) 0 60px, transparent 61px),
+    radial-gradient(circle at 85% 12%, rgba(255, 255, 255, 0.55) 0 110px, transparent 111px),
+    radial-gradient(circle at 70% 88%, rgba(255, 255, 255, 0.5) 0 140px, transparent 141px),
+    radial-gradient(circle at 25% 80%, rgba(170, 225, 250, 0.6) 0 90px, transparent 91px),
+    linear-gradient(180deg, var(--sky-1) 0%, var(--sky-2) 60%, var(--sky-3) 100%);
+  background-attachment: fixed;
+}
+
+h1, h2, h3, h4 { margin: 0; font-weight: 900; letter-spacing: 0.01em; }
+p { margin: 0; line-height: 1.5; }
+a { color: var(--blue); }
+
+/* ---------- Panels ---------- */
+
+.panel {
+  position: relative;
+  background: var(--panel);
+  border: 2px solid #fff;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(6px);
+}
+
+.panel-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  color: #fff;
+  font-weight: 900;
+  border-radius: calc(var(--radius) - 4px) calc(var(--radius) - 4px) 0 0;
+  background: linear-gradient(180deg, #4aa3e3 0%, var(--blue) 55%, var(--blue-dark) 100%);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+.panel-head::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 50% 0;
+  background: var(--gloss);
+  pointer-events: none;
+}
+
+.well {
+  background: var(--well);
+  border-radius: 12px;
+  box-shadow: inset 0 2px 4px rgba(16, 78, 140, 0.18);
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 20px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 800;
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  background: linear-gradient(180deg, #6fbdf0 0%, var(--blue) 55%, var(--blue-dark) 100%);
+  box-shadow: 0 0 0 1px var(--blue-dark), 0 3px 8px rgba(8, 58, 112, 0.35);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.btn::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 52% 0;
+  background: var(--gloss);
+  border-radius: 999px 999px 0 0;
+  pointer-events: none;
+}
+.btn:hover { filter: brightness(1.08) saturate(1.1); transform: translateY(-1px); }
+.btn:active { transform: translateY(1px); filter: brightness(0.95); }
+.btn:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.btn.green {
+  background: linear-gradient(180deg, #b6f58c 0%, var(--green) 50%, var(--green-dark) 100%);
+  box-shadow: 0 0 0 1px var(--green-deep), 0 3px 8px rgba(29, 111, 16, 0.35);
+}
+.btn.ghost {
+  color: var(--blue-dark);
+  text-shadow: none;
+  background: linear-gradient(180deg, #ffffff, #dcefff);
+  box-shadow: 0 0 0 1px var(--line), 0 2px 5px rgba(8, 58, 112, 0.15);
+}
+.btn.small { padding: 5px 14px; font-size: 0.85rem; }
+.btn[disabled] { filter: grayscale(0.7) opacity(0.6); cursor: not-allowed; transform: none; }
+
+/* Round CAS-style icon button */
+.orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  cursor: pointer;
+  color: var(--blue-dark);
+  font: inherit;
+  font-weight: 900;
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, #d4ecfd 55%, #9dd0f3 100%);
+  box-shadow: 0 0 0 1px var(--line), 0 4px 10px rgba(8, 58, 112, 0.25);
+  transition: transform 0.15s ease;
+}
+.orb:hover { transform: scale(1.07); }
+.orb:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.orb[aria-pressed="true"], .orb.active {
+  color: #fff;
+  background: radial-gradient(circle at 50% 30%, #c8ff9e 0%, var(--green) 55%, var(--green-dark) 100%);
+  box-shadow: 0 0 0 1px var(--green-deep), 0 0 0 6px rgba(106, 212, 63, 0.25), 0 4px 10px rgba(8, 58, 112, 0.25);
+}
+.orb svg { width: 26px; height: 26px; }
+
+/* ---------- Pills, badges, chips ---------- */
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  background: #fff;
+  color: var(--muted);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.badge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.badge.ea { background: #d9ecff; color: var(--blue-dark); }
+.badge.mod { background: #e8f9d9; color: var(--green-deep); }
+.badge.warn { background: #fff1c9; color: #8a5a00; }
+.badge.bad { background: #ffe0dd; color: #a12a22; }
+
+.mc-value {
+  display: inline-block;
+  min-width: 56px;
+  padding: 3px 10px;
+  border-radius: 10px;
+  text-align: center;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--blue-deep);
+  background: linear-gradient(180deg, #ffffff, #e6f4fe);
+  box-shadow: inset 0 0 0 1px var(--line), 0 1px 2px rgba(8, 58, 112, 0.12);
+}
+.mc-value.neg { color: #9b3b0e; }
+
+
+/* ---------- Sliders (CAS style) ---------- */
+
+.cas-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 22px;
+  background: transparent;
+  cursor: pointer;
+}
+.cas-range:focus { outline: none; }
+.cas-range::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd3b0, #ffffff 50%, #bfe4fb);
+  box-shadow: inset 0 1px 3px rgba(8, 58, 112, 0.35), 0 0 0 1px #fff;
+}
+.cas-range::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffd3b0, #ffffff 50%, #bfe4fb);
+  box-shadow: inset 0 1px 3px rgba(8, 58, 112, 0.35), 0 0 0 1px #fff;
+}
+.cas-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -7px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: radial-gradient(circle at 40% 30%, #b4dcf7, var(--blue) 60%, var(--blue-dark));
+  box-shadow: 0 0 0 1px var(--blue-dark), 0 2px 5px rgba(8, 58, 112, 0.4);
+}
+.cas-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: radial-gradient(circle at 40% 30%, #b4dcf7, var(--blue) 60%, var(--blue-dark));
+  box-shadow: 0 0 0 1px var(--blue-dark), 0 2px 5px rgba(8, 58, 112, 0.4);
+}
+.cas-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--amber); }
+
+/* ---------- Plumbob ---------- */
+
+.plumbob {
+  display: inline-block;
+  width: 28px;
+  height: 52px;
+  filter: drop-shadow(0 0 8px rgba(106, 212, 63, 0.7));
+  animation: plumbob-float 3s ease-in-out infinite;
+}
+.plumbob svg, .plumbob img { display: block; width: 100%; height: 100%; object-fit: contain; }
+@keyframes plumbob-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plumbob, .plumbob svg, .plumbob img { animation: none; }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

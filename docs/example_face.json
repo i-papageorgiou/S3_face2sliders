@@ -1,0 +1,134 @@
+{
+  "format_version": 1,
+  "photo": null,
+  "converted_from": {
+    "preset": "HeadPreset11",
+    "cbln_key": {
+      "type": "0x051DF2DD",
+      "group": "0x00000000",
+      "instance": "0x51E33BF6DB05E9EC"
+    },
+    "package": "FullBuild0.package"
+  },
+  "age_gender": "young_adult_female",
+  "masterController_multiplier": 1,
+  "sliders": [
+    {
+      "rank": 1,
+      "name": "Jaw Width",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": 256,
+      "weight": 1.0,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0x178A64FBCF839CA8"
+      }
+    },
+    {
+      "rank": 2,
+      "name": "Jaw Height",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": 182,
+      "weight": 0.710938,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0xDB7AF87CD1940386"
+      }
+    },
+    {
+      "rank": 3,
+      "name": "Chin Scale",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": 129,
+      "weight": 0.503906,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0x5CEC75430465345A"
+      }
+    },
+    {
+      "rank": 4,
+      "name": "Head Width",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": -115,
+      "weight": 0.449219,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0x6C0357249DBBFAA6"
+      }
+    },
+    {
+      "rank": 5,
+      "name": "Chin Depth",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": -86,
+      "weight": -0.335938,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0xBAD5C99C29E3F324"
+      }
+    },
+    {
+      "rank": 6,
+      "name": "Chin Height",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": 47,
+      "weight": 0.183594,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0xF8D983BBCDF3D2F2"
+      }
+    },
+    {
+      "rank": 7,
+      "name": "Mouth Height",
+      "source": "EA",
+      "panel": "Mouth",
+      "masterController": -45,
+      "weight": 0.175781,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0x8307DC174DE638FA"
+      }
+    },
+    {
+      "rank": 8,
+      "name": "Face Profile",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": 14,
+      "weight": 0.054688,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0x78761EA9815F59E6"
+      }
+    },
+    {
+      "rank": 9,
+      "name": "Face Height",
+      "source": "EA",
+      "panel": "Head & Ears",
+      "masterController": 5,
+      "weight": 0.019531,
+      "face_key": {
+        "type": "0x0358B08A",
+        "group": "0x00000000",
+        "instance": "0xA82AF081D7B1FCBB"
+      }
+    }
+  ]
+}

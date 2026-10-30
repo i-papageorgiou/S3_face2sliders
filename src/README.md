@@ -28,6 +28,7 @@ src/face2sliders/
 ├── correspondence/     line the 3D face up with the Sims head
 ├── fit/                solve for slider weights
 ├── mapping/            slider weight <-> MasterController number
+├── export/             write the JSON result and Face Preset Editor XML
 │
 │   Checking the result
 └── eval/               measure whether the result looks like the person
@@ -87,6 +88,11 @@ Converts the fitted morph weights into the number MasterController shows in CAS 
 
 The result is the list the user sees: slider name, source, CAS panel and value, which they type into CAS by hand.
 
+### `export/`
+Writes the result to disk. It never writes game files.
+- **JSON** (always): the ranked slider list, plus each slider's FACE resource key and raw weight. The schema is under "Output file" in the [handoff](../docs/HANDOFF_sims3_face_to_sliders.md).
+- **Face Preset Editor XML** (with `--fpe-xml <file>`): one `Head` preset holding every slider. The user loads it into [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, which turns it into a face preset to install and pick in CAS's Head & Ears panel. The format is in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
+
 ## Checking the result
 
 ### `eval/`
@@ -122,10 +128,14 @@ STEP 2: APPLY IT TO SIMS 3
   mapping ─────────► MasterController values                  ◄── config (multiplier)
      │
      ▼
-  ranked list: slider name · source · CAS panel · value
+  export ──────────► JSON file: ranked list of slider name · source · CAS panel · value
+     │                          (+ FACE key and raw weight per slider)
+     │             ► Face Preset Editor XML, one Head preset (optional)
      │
-     ▼
-  user types the values into CAS by hand
+     ├──► user types the values into CAS by hand
+     │
+     └──► user, on the Windows PC: Face Preset Editor (XML → .compblend)
+                                   ──► s3pe (.package in Mods) ──► pick the preset in CAS
 
 
 CHECKING THE RESULT (development only)
@@ -147,5 +157,6 @@ Build in the same order as the pipeline:
 5. **fit**, once 2, 3 and 4 exist.
 6. **eval**. The round-trip test is the deciding feasibility check.
 7. **extraction for custom mods**, at any point after EA extraction works. It doesn't block the rest.
+8. **export** to Face Preset Editor XML, once fit produces results. The JSON writer comes with fit.
 
 Each stage should be runnable on its own from saved intermediate files, so one stage can be iterated on without re-running the stages before it.

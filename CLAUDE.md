@@ -12,14 +12,14 @@ Photo → Sims 3 CAS facial slider values (NRaas MasterController scale). Curren
 
 ## Layout
 
-- `src/face2sliders/`: one subpackage per goal (`extraction` for Goals 1 and 3, `mapping`, `reconstruction`, `correspondence`, `fit`, `eval`), plus `config.py` and `cli.py`
+- `src/face2sliders/`: one subpackage per goal (`extraction` for Goals 1 and 3, `mapping`, `reconstruction`, `correspondence`, `fit`, `eval`, `export` for Goal 8), plus `config.py` and `cli.py`
 - `notes/`: one findings note per goal, copied from `notes/_TEMPLATE.md`. Each must end with a verdict (feasible / feasible with caveats / not feasible) and its evidence.
-- `data/`: extracted datasets. It is git-ignored and must stay that way.
+- `data/`: extracted datasets. Git-ignored by default.
 - `tests/`: pytest
 
 ## Constraints
 
-- **Never commit game or mod assets** or data derived from them (`.package`, extracted meshes and morphs). The tool extracts from the user's own install at run time.
+- **Game and mod assets may be committed**, as may data derived from them (`.package` files, extracted meshes and morphs, UI icons). The repo is private; keep it private while it holds them, since EA's and mod creators' assets can't be redistributed publicly. The tool still extracts slider data from the user's own install at run time.
 - **The game is installed on a Windows PC** and development happens on macOS. Never hard-code game or Mods paths. Always go through `face2sliders.config.load_config()`, which reads `config.local.toml` and the `F2S_GAME_DIR` / `F2S_MODS_DIR` env vars.
 - Check a reconstruction model's license (Goal 4) before adopting it.
-- The scope is face shape only. The tool recommends values and never writes game files.
+- The scope is face shape only. The tool recommends values and never writes game files. Its outputs are a JSON result and, optionally, Face Preset Editor XML that the user turns into a preset (Goal 8).

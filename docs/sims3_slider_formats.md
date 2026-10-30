@@ -138,7 +138,63 @@ Source: [CBLNFile.cs](reference_repos/LazyDuchess_FacePresetEditor/FacePresetEdi
 | *For each slider:* amount | float32 | Stored weight. Same scale as in section 7. |
 | *For each slider:* FACE key | 16 bytes | Instance (uint64), group (uint32), type (uint32). The type is `0x0358B08A`. |
 
-The preset type values match the FACE region flags. This format is out of scope for writing, since the tool never writes game files, but it shows how slider weights are stored.
+The preset type values match the FACE region flags. face2sliders never writes CBLN itself. It writes the XML below, and Face Preset Editor turns that into CBLN.
+
+### Face Preset Editor XML (the format face2sliders writes)
+
+Sources: the reader in [XMLFile.cs](reference_repos/LazyDuchess_FacePresetEditor/FacePresetEditor/Formats/XMLFile.cs) and the element names in the companion mod [ld_PresetMaker.package](sims3_face-preset-program/Mod/ld_PresetMaker.package), which exports one file per region from CAS. The shipped `FacePresetEditor.exe` includes the same XML reader and the Batch Convert XMLs command.
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<FacePreset>
+  <Name>f2s_person_Nose</Name>
+  <Region>Nose</Region>
+  <FaceBlend>
+    <Name>NoseScaleDown</Name>
+    <Amount>0.375</Amount>
+    <Type>56144010</Type>
+    <Group>0</Group>
+    <Instance>12345678901234567890</Instance>
+  </FaceBlend>
+  <!-- one FaceBlend per slider -->
+</FacePreset>
+```
+
+Rules from the reader code:
+
+- **Order matters.** The preset `Name` must come before the first `FaceBlend`. Any `Name` after that is read as a slider label.
+- **`Region`** must be exactly `Head`, `Eyes`, `Nose` or `Mouth`. `Head` becomes preset type Face (640). Any other text is silently ignored, and the preset keeps the default type, Eyes.
+- **`Type`, `Group` and `Instance` are decimal integers, not hex.** `Type` is always 56144010 (`0x0358B08A`, FACE).
+- **`Amount`** is the stored weight (section 7), written with a `.` decimal point. For a two-resource bidirectional slider, it is the positive amount on the active direction's FACE resource. For a single-resource one such as NoseNostrilScale, it may be negative (section 6).
+- The slider `Name` is only a label in the editor. The game uses the key.
+- Batch Convert writes `<file name>.compblend` next to each XML, or `S3_051DF2DD_00000000_<FNV64 of preset name>%%+CBLN.compblend` in s3pe mode.
+
+**`Region` text, confirmed from code.** `ld_PresetMaker.package` writes `Region` as the game enum `FacialBlend.PresetFacialRegions` converted to text. That enum is `Head = 0x280`, `Eyes = 1`, `Nose = 2`, `Mouth = 4` (plus pet values), so the head preset's text is `Head`. The `Head and Ears` string in the mod is used only in its "Preset for category … written" notification. The mod's optional `force` argument exports every non-zero slider on the Sim into a single `Head` preset.
+
+### How CAS shows and applies a preset
+
+Confirmed by decompiling the game's scripts (`gameplay.package` and `scripts.package` in the Mac install; s3pi's ScriptResource decryption). Line references are to the IL, so the C# shown below is a paraphrase.
+
+**Which panel shows a preset.** `OutfitUtils.GetPresetBlendsForRegion` lists a preset only in the panel whose region **equals** the preset's type field exactly. Traced panel values: `CASHeadEars.Init` passes 640, `CASNose.Init` 2, and `CASJaw.Init` 4. The eyes panel builds its grid through a different method, which wasn't traced. These values match Face Preset Editor's `PresetType` values: Head 640, Eyes 1, Nose 2, Mouth 4.
+
+**What applying a preset does.** Clicking a preset calls `CASLogic.SetBlendAmount(compoundBlend, 1.0)`:
+
+```
+regions = preset.Region | region flags of every FACE in the preset with a non-zero amount
+                                        (OutfitUtils.GetCompoundBlendRegions)
+for every FACE in the preset, and every FACE currently non-zero on the Sim whose region flags overlap `regions`:
+    new value = (1 - t) × current value          → 0 at t = 1
+for every FACE in the preset:
+    new value += t × preset amount
+set each FACE to its new value, looking it up as (type FACE, group = the preset's own group, instance)
+```
+
+What this means:
+
+- **Every slider in the preset is applied, whatever its region.** A `Head` preset that also contains eye, nose and mouth sliders sets all of them. The game doesn't filter by region. One preset per face is therefore enough. EA's own head presets `HeadPreset6` and `HeadPreset11` already include a Mouth-panel slider (Mouth Height). See [example_face.json](example_face.json).
+- **Applying a preset clears the regions it touches.** Any other non-zero slider whose region overlaps the preset's regions is set to 0. Sliders in untouched regions keep their values, so a preset gives an exact result only on a Sim whose other face sliders are at 0, such as a fresh default Sim.
+- **The per-slider `Group` is ignored.** Each FACE is looked up with the preset's group. All base-game human FACE resources (FullBuild0 and DeltaBuild0) and EA's human presets use group `0x00000000`. Pets' FACE resources and presets both use `0x48000000`. A custom slider whose FACE resource has a non-zero group would not be found by a group-0 preset. That still has to be checked against real slider mods (Goal 3).
+- The panel list also filters presets by species bits (`CompoundBlend.AgeGender & 0xCF00`). A value of 0 passes for humans. Which CBLN field holds `AgeGender` is unconfirmed. It may be the fixed `formatFlags` value Face Preset Editor writes, 73744 (`0x12010`), which has no species bits.
 
 ## 6. Bidirectional sliders
 

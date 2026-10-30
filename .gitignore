@@ -16,7 +16,7 @@ dist/
 # Local config (machine-specific paths)
 config.local.toml
 
-# Never commit game or mod assets, or data derived from them (see docs/HANDOFF §7)
+# Extracted datasets stay local by default. Game assets may be committed elsewhere (see CLAUDE.md)
 data/*
 !data/.gitkeep
 *.package
@@ -36,3 +36,4 @@ eval_outputs/
 *.ckpt
 *.pkl
 /docs/reference_repos
+CLAUDE.md

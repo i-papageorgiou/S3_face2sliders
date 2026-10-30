@@ -1,0 +1,694 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CAS Studio</title>
+  <link rel="stylesheet" href="sims3.css">
+  <style>
+    /* Sims 2 night-blue backdrop with faint swirl rings, Sims 3 glossy panels on top. */
+    body {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      padding: 12px 16px 16px;
+      background:
+        radial-gradient(ellipse 45% 40% at 50% 34%, rgba(110, 180, 245, 0.35), transparent 70%),
+        repeating-radial-gradient(circle at 50% 115%, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 56px),
+        radial-gradient(circle at 8% 12%, rgba(120, 190, 250, 0.18) 0 120px, transparent 121px),
+        radial-gradient(circle at 94% 78%, rgba(120, 190, 250, 0.14) 0 170px, transparent 171px),
+        linear-gradient(180deg, #154583 0%, var(--navy) 55%, var(--navy-deep) 100%);
+      background-attachment: fixed;
+    }
+
+    /* Sims 2 double bevel: navy rim inside a chrome edge */
+    .panel {
+      border: 2px solid #fff;
+      box-shadow: 0 0 0 2px var(--blue-dark), 0 0 0 4px var(--chrome), 0 14px 34px rgba(0, 0, 0, 0.45);
+    }
+    .panel-head {
+      background: linear-gradient(180deg, #3f8fd6 0%, var(--blue-dark) 55%, var(--navy) 100%);
+      border-bottom: 2px solid var(--chrome);
+    }
+
+    .topbar, .studio { position: relative; z-index: 1; }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      max-width: 1320px;
+      flex: none;
+      width: 100%;
+      margin: 0 auto 16px;
+      padding: 6px 22px 6px 16px;
+      color: #fff;
+      border-radius: 999px;
+      border: 2px solid var(--chrome);
+      background: linear-gradient(180deg, rgba(63, 143, 214, 0.95), rgba(10, 42, 85, 0.95));
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 0 2px var(--navy-deep), 0 10px 26px rgba(0, 0, 0, 0.4);
+    }
+    .topbar h1 { font-size: 1.45rem; text-shadow: 0 2px 0 var(--navy-deep); }
+    .topbar p { color: #cfe2f4; font-size: 0.88rem; font-weight: 600; }
+    .topbar .spacer { flex: 1; }
+
+    .studio {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr) 380px;
+      gap: 22px;
+      max-width: 1320px;
+      flex: 1;
+      width: 100%;
+      min-height: 540px;
+      margin: 0 auto;
+    }
+
+    /* Left column */
+    .side { display: flex; flex-direction: column; gap: 22px; }
+    .side .body { padding: 14px; display: flex; flex-direction: column; gap: 14px; }
+    /* Sims 3 CAS gender & age tiles */
+    .sim-body { background: linear-gradient(180deg, #e4eefa 0%, #cbdcf1 100%); border-radius: 0 0 calc(var(--radius) - 4px) calc(var(--radius) - 4px); }
+    .cas-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 5px; margin-bottom: 10px; border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, #8fb0d6, rgba(143, 176, 214, 0.15)) 1; }
+    .cas-heading h3 { font-size: 1.15rem; font-weight: 800; color: #4a6a95; letter-spacing: 0.01em; }
+    .cas-heading span { font-size: 0.8rem; font-weight: 800; color: var(--blue-dark); }
+    .tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+    .tile {
+      display: grid;
+      place-items: center;
+      aspect-ratio: 1;
+      padding: 0;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      border-radius: 9px;
+      color: #10305c;
+      cursor: pointer;
+      background: linear-gradient(180deg, #cddff3 0%, #b4cbe7 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 2px rgba(16, 48, 92, 0.25);
+      transition: filter 0.12s, transform 0.12s;
+    }
+    .tiles.gender .tile { grid-column: span 2; aspect-ratio: auto; height: 68px; }
+    .tile:hover { filter: brightness(1.06); }
+    .tile:active { transform: translateY(1px); }
+    .tile:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+    .ico {
+      display: block;
+      width: 82%;
+      height: 82%;
+      background: currentColor;
+      -webkit-mask: var(--ico) center / contain no-repeat;
+      mask: var(--ico) center / contain no-repeat;
+    }
+    .tiles.gender .ico { width: 44px; height: 44px; }
+    #ageTiles .ico { width: 100%; height: 100%; }
+    .tile[aria-checked="true"] {
+      color: #fff;
+      border: 2px solid #fff;
+      background: radial-gradient(ellipse 80% 55% at 50% 0%, rgba(255, 255, 255, 0.45), transparent 70%), linear-gradient(180deg, #7eaee6 0%, #3a74c4 55%, #2a5ca8 100%);
+      box-shadow: 0 0 6px 1px rgba(255, 255, 255, 0.95), 0 0 0 1px #2a5ca8, 0 2px 6px rgba(16, 48, 92, 0.35);
+    }
+    .tile[aria-checked="true"] .ico { filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.8)); }
+    .tile[aria-disabled="true"] {
+      color: #9aa5b3;
+      cursor: not-allowed;
+      background: linear-gradient(180deg, #d9dee5 0%, #c5ccd5 100%);
+      border-color: rgba(255, 255, 255, 0.5);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5);
+      opacity: 0.75;
+    }
+    .tile[aria-disabled="true"]:hover { filter: none; }
+    .tile[aria-disabled="true"]:active { transform: none; }
+
+    .toggle { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
+    .toggle input { width: 18px; height: 18px; accent-color: var(--green-dark); }
+
+    /* Sims 2-style numbered how-to */
+    .howto { list-style: none; margin: 0; padding: 12px 14px 14px; counter-reset: step; display: flex; flex-direction: column; gap: 10px; }
+    .howto li { display: grid; grid-template-columns: 26px 1fr; gap: 10px; align-items: start; font-size: 0.85rem; font-weight: 700; color: var(--ink); line-height: 1.35; }
+    .howto li::before {
+      counter-increment: step;
+      content: counter(step);
+      display: grid;
+      place-items: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      font-size: 0.78rem;
+      font-weight: 900;
+      color: #fff;
+      background: radial-gradient(circle at 50% 30%, #b4dcf7, var(--blue) 60%, var(--blue-dark));
+      box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--blue-dark);
+    }
+    .howto a { font-weight: 800; }
+
+    /* Chrome ring on round buttons (Sims 2) */
+    .orb { box-shadow: 0 0 0 2px var(--blue-dark), 0 0 0 4px var(--chrome), 0 4px 10px rgba(6, 26, 56, 0.35); }
+
+    /* Portrait stage */
+    .stage {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      color: #fff;
+      background:
+        radial-gradient(ellipse 60% 45% at 50% 30%, rgba(120, 190, 250, 0.45), transparent 75%),
+        radial-gradient(ellipse 40% 7% at 50% 86%, rgba(0, 0, 0, 0.35), transparent 70%),
+        linear-gradient(180deg, #1f5d9f 0%, #0d3466 60%, #082652 100%);
+    }
+    .stage .panel-head { justify-content: center; }
+
+    .scene {
+      position: relative;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      padding: 12px 20px 2px;
+    }
+    .scene .plumbob {
+      flex: none;
+      width: 32px;
+      height: 60px;
+      margin-bottom: 10px;
+      filter: drop-shadow(0 0 14px rgba(106, 212, 63, 0.85)) drop-shadow(0 0 30px rgba(106, 212, 63, 0.4));
+    }
+
+    /* Chrome-ringed portrait frame */
+    .frame {
+      position: relative;
+      flex: none;
+      width: min(clamp(200px, calc(100vh - 430px), 380px), 90%);
+      aspect-ratio: 1;
+      padding: 7px;
+      border-radius: 28px;
+      background: linear-gradient(160deg, #ffffff 0%, var(--chrome) 30%, #7fa9d1 55%, #e8f2fb 80%, #9bbbd9 100%);
+      box-shadow: 0 0 0 2px var(--navy-deep), 0 16px 32px rgba(0, 0, 0, 0.45);
+    }
+    .drop {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: pointer;
+      text-align: center;
+      border-radius: 22px;
+      background:
+        radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.95), rgba(220, 237, 250, 0.95) 70%),
+        #dcedfa;
+      box-shadow: inset 0 3px 10px rgba(6, 26, 56, 0.35);
+      transition: box-shadow 0.15s;
+    }
+    .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; z-index: 2; }
+    .drop:focus-within, .drop.over { box-shadow: inset 0 0 0 4px var(--green), inset 0 3px 10px rgba(6, 26, 56, 0.35); }
+    .drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px; color: var(--blue-dark); }
+    .empty .silhouette { width: 30%; height: auto; color: #a9c8e4; }
+    .empty strong { font-size: 1.15rem; font-weight: 900; }
+    .empty span { font-size: 0.88rem; font-weight: 700; color: var(--muted); }
+
+    .scan {
+      position: absolute;
+      inset: 0;
+      display: none;
+      z-index: 3;
+      pointer-events: none;
+      background: rgba(6, 26, 56, 0.25);
+    }
+    .scene.busy .scan { display: block; }
+    .scan::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 26%;
+      background: linear-gradient(180deg, transparent, rgba(106, 212, 63, 0.45) 85%, #b8ff8f 100%);
+      animation: scan 1.6s ease-in-out infinite alternate;
+    }
+    @keyframes scan { from { top: -26%; } to { top: 100%; } }
+    @media (prefers-reduced-motion: reduce) { .scan::before { animation: none; top: 37%; } }
+
+    .pedestal {
+      width: min(380px, 90%);
+      height: 22px;
+      margin-top: -12px;
+      border-radius: 50%;
+      background: radial-gradient(ellipse at 50% 40%, rgba(160, 210, 255, 0.55), rgba(160, 210, 255, 0) 70%);
+    }
+
+    .status-line { min-height: 1.4em; margin: 2px 0 0; font-weight: 800; color: #e4f1fc; text-align: center; }
+
+    /* Sims 2 needs-style meter */
+    .needs { display: none; width: min(340px, 80%); height: 14px; margin: 4px auto 0; padding: 2px; border-radius: 999px; background: var(--navy-deep); box-shadow: 0 0 0 2px var(--chrome); }
+    .scene.busy .needs { display: block; }
+    .needs i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(180deg, #d4ff9e, var(--green) 50%, var(--green-dark)); transition: width 0.3s; }
+
+
+    .actions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px 4px; }
+    .actions .btn.green { padding: 11px 26px; font-size: 1.05rem; }
+    .privacy { text-align: center; padding: 0 16px 10px; font-size: 0.78rem; color: #a9c8e4; }
+
+    .stage-foot { display: flex; align-items: center; justify-content: space-around; gap: 10px; padding: 9px 16px; border-top: 2px solid rgba(207, 226, 244, 0.35); background: rgba(6, 26, 56, 0.4); flex-wrap: wrap; }
+    .stat { font-size: 0.82rem; color: #a9c8e4; font-weight: 700; }
+    .stat b { color: #fff; font-size: 1.02rem; }
+
+    /* CAS panel */
+    .cas { display: flex; flex-direction: column; min-height: 0; }
+    .cas-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 14px 12px 10px; justify-items: center; }
+    .cas-tabs button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; border: 0; background: none; font: inherit; font-size: 0.75rem; font-weight: 800; color: var(--blue-dark); cursor: pointer; }
+    .cas-tabs .orb { width: 46px; height: 46px; }
+    .cas-tabs .orb svg { width: 23px; height: 23px; }
+    .cas-title { display: flex; align-items: baseline; justify-content: space-between; padding: 4px 16px 10px; border-bottom: 1px solid var(--line); }
+    .cas-title h2 { font-size: 1.15rem; color: var(--blue-deep); }
+    .cas-title span { font-size: 0.8rem; color: var(--muted); font-weight: 700; }
+    .slider-list { flex: 1; overflow-y: auto; padding: 8px 12px 12px; }
+    .waiting { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 18px; text-align: center; color: var(--muted); font-weight: 700; }
+    .waiting b { color: var(--blue-dark); font-size: 1.02rem; }
+    .srow { padding: 10px 8px 6px; border-radius: 12px; }
+    .srow + .srow { border-top: 1px dashed #c3dbef; }
+    .srow.zero { opacity: 0.55; }
+    .srow .top { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+    .srow .name { flex: 1; font-weight: 800; }
+    .srow .group { font-size: 0.7rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .srow .ends { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); font-weight: 700; }
+    .cas-foot { display: flex; gap: 8px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+    .cas-foot .spacer { flex: 1; }
+    .done.orb { width: 54px; height: 54px; }
+    .done.orb svg { width: 28px; height: 28px; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 70px;
+      transform: translate(-50%, 20px);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-weight: 800;
+      color: #fff;
+      background: linear-gradient(180deg, #8bdd5f, var(--green-dark));
+      border: 2px solid #fff;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: 0.25s;
+    }
+    .toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+    .side { min-height: 0; overflow-y: auto; }
+
+    /* Narrow screens stack the columns and scroll normally */
+    @media (max-width: 1100px) {
+      body { height: auto; }
+      .studio { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: none; }
+      .stage { grid-column: 1 / -1; order: -1; }
+      .frame { width: min(340px, 80%); }
+      .cas { max-height: 80vh; }
+    }
+    @media (max-width: 720px) {
+      .studio { grid-template-columns: minmax(0, 1fr); }
+      .topbar { border-radius: 22px; padding: 8px 14px; }
+      .topbar h1 { font-size: 1.2rem; }
+      .topbar p { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <span id="logo"></span>
+    <div>
+      <h1>Create a Sim from a Photo</h1>
+      <p>Face shape only. Saves face presets for LazyDuchess’ Face Preset Editor.</p>
+    </div>
+  </header>
+
+  <main class="studio">
+    <!-- Left: Sim settings -->
+    <section class="side">
+      <div class="panel">
+        <div class="panel-head">Your Sim</div>
+        <div class="body sim-body">
+          <div>
+            <div class="cas-heading"><h3 id="genderLabel">Gender</h3><span id="genderName"></span></div>
+            <div class="tiles gender" id="genderTiles" role="radiogroup" aria-labelledby="genderLabel"></div>
+          </div>
+          <div>
+            <div class="cas-heading"><h3 id="ageLabel">Age</h3><span id="ageName"></span></div>
+            <div class="tiles" id="ageTiles" role="radiogroup" aria-labelledby="ageLabel"></div>
+          </div>
+          <label class="toggle"><input type="checkbox" id="mods" checked> Use my custom slider mods</label>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="panel-head">How it works</div>
+        <ol class="howto">
+          <li><span>Upload your portrait and press “Make my Sim”.</span></li>
+          <li><span>Check the Face, Eyes, Nose and Mouth presets, then save them.</span></li>
+          <li><span>Open each <code>.xml</code> in <a href="https://github.com/LazyDuchess/FacePresetEditor">Face Preset Editor</a> with File › Open.</span></li>
+          <li><span>Export it as a <code>.compblend</code>, add it to a package, and pick the preset in CAS.</span></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- Center: portrait upload -->
+    <section class="panel stage" aria-labelledby="stageTitle">
+      <div class="panel-head" id="stageTitle">Your Portrait</div>
+      <div class="scene" id="scene">
+        <span id="stagePlumbob"></span>
+        <div class="frame">
+          <label class="drop" id="drop">
+            <input type="file" id="file" accept="image/*" aria-label="Upload a portrait photo of yourself">
+            <span class="empty" id="empty">
+              <svg class="silhouette" viewBox="0 0 120 130" fill="currentColor" aria-hidden="true">
+                <ellipse cx="60" cy="50" rx="30" ry="36"/>
+                <path d="M8 130c4-30 26-44 52-44s48 14 52 44z"/>
+              </svg>
+              <strong>Upload a portrait of yourself</strong>
+              <span>Drop a photo here or click to choose one</span>
+            </span>
+            <img id="photo" alt="Your uploaded portrait" hidden>
+            <span class="scan" aria-hidden="true"></span>
+          </label>
+        </div>
+        <div class="pedestal" aria-hidden="true"></div>
+        <div class="needs" aria-hidden="true"><i id="needsBar"></i></div>
+        <p class="status-line" id="status" role="status" aria-live="polite"></p>
+      </div>
+
+
+      <div class="actions">
+        <button class="btn ghost" id="remove" hidden>Remove photo</button>
+        <button class="btn green" id="analyze" disabled>Make my Sim</button>
+      </div>
+      <p class="privacy">Your photo stays on this computer. Nothing is uploaded anywhere.</p>
+
+      <div class="stage-foot">
+        <span class="stat">Landmark fit error <b id="statErr">–</b></span>
+        <span class="stat">Held-out error <b id="statHeld">–</b></span>
+      </div>
+    </section>
+
+    <!-- Right: CAS facial panel -->
+    <section class="panel cas">
+      <div class="panel-head">Face Presets</div>
+      <div class="cas-tabs" id="tabs" role="tablist" aria-label="Preset regions"></div>
+      <div class="cas-title"><h2 id="panelName">Face preset</h2><span id="panelCount"></span></div>
+      <div class="slider-list" id="list" role="tabpanel"></div>
+      <div class="cas-foot">
+        <button class="btn ghost small" id="reset">Reset</button>
+        <button class="btn small" id="saveOne">Save this preset</button>
+        <span class="spacer"></span>
+        <button class="orb done active" id="saveAll" title="Done: save all presets" aria-label="Done: save all presets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="sims3.js"></script>
+  <script>
+    const ICONS = {
+      face: '<circle cx="12" cy="11" r="7"/><path d="M8 20h8"/>',
+      eyes: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/>',
+      nose: '<path d="M12 3v11l-4 3h8"/>',
+      mouth: '<path d="M3 12c3-3 6-3 9-1 3-2 6-2 9 1-3 4-15 4-18 0z"/>',
+    };
+
+    // Face Preset Editor presets cover one region each (CBLN preset type). The XML "Region"
+    // values are the ones the editor's XML reader accepts. Which CAS panels belong to the
+    // Face preset is unverified (Goal 2).
+    const PRESETS = [
+      { id: "face", label: "Face", region: "Head", panels: ["head", "jaw", "brow", "ears"] },
+      { id: "eyes", label: "Eyes", region: "Eyes", panels: ["eyes"] },
+      { id: "nose", label: "Nose", region: "Nose", panels: ["nose"] },
+      { id: "mouth", label: "Mouth", region: "Mouth", panels: ["mouth"] },
+    ];
+    const FACE_TYPE = 0x0358b08a;
+
+    const state = {
+      preset: "face",
+      mods: true,
+      values: Object.fromEntries(F2S.SLIDERS.map((s) => [s.id, 0])),
+      analyzed: false,
+      photoUrl: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+    $("logo").innerHTML = F2S.plumbob();
+    $("stagePlumbob").outerHTML = F2S.plumbob();
+
+    function visibleSliders() {
+      return F2S.SLIDERS.filter((s) => state.mods || s.source === "EA");
+    }
+
+    const currentPreset = () => PRESETS.find((p) => p.id === state.preset);
+    const presetSliders = (p) => visibleSliders().filter((s) => p.panels.includes(s.panel));
+    // Face Preset Editor stores weights; MasterController shows weight × 256.
+    const amount = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + (Math.abs(v) / 256).toFixed(3);
+
+    function renderTabs() {
+      $("tabs").innerHTML = PRESETS.map(
+        (p) => `<button role="tab" aria-selected="${p.id === state.preset}" data-preset="${p.id}">
+          <span class="orb ${p.id === state.preset ? "active" : ""}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${ICONS[p.id]}</svg></span>
+          ${p.label}</button>`
+      ).join("");
+    }
+
+    function renderList() {
+      const p = currentPreset();
+      const items = presetSliders(p);
+      $("panelName").textContent = `${p.label} preset`;
+      const moved = items.filter((s) => state.values[s.id] !== 0).length;
+      $("panelCount").textContent = state.analyzed ? `${moved} of ${items.length} moved` : "";
+      if (!state.analyzed) {
+        $("list").innerHTML = `<div class="waiting">${F2S.plumbob()}<b>No values yet</b>Upload your portrait and press “Make my Sim”. Suggested values appear here.</div>`;
+        return;
+      }
+      $("list").innerHTML = items
+        .map((s) => {
+          const val = state.values[s.id];
+          const min = s.bidir ? -256 : 0;
+          return `<div class="srow ${val === 0 ? "zero" : ""}">
+            ${p.panels.length > 1 ? `<div class="group">${F2S.panelLabel(s.panel)}</div>` : ""}
+            <div class="top">
+              <span class="name">${s.name}</span>
+              ${F2S.sourceBadge(s)}
+              <span class="mc-value ${val < 0 ? "neg" : ""}" id="out-${s.id}" title="Face Preset Editor amount">${amount(val)}</span>
+            </div>
+            <input class="cas-range" type="range" min="${min}" max="256" value="${val}" data-id="${s.id}" aria-label="${s.name}">
+            <div class="ends"><span>${s.bidir ? "−1" : "0"}</span><span>${s.bidir ? "0" : ""}</span><span>1</span></div>
+          </div>`;
+        })
+        .join("");
+    }
+
+    $("tabs").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-preset]");
+      if (!b) return;
+      state.preset = b.dataset.preset;
+      renderTabs();
+      renderList();
+    });
+
+    $("list").addEventListener("input", (e) => {
+      const id = e.target.dataset.id;
+      if (!id) return;
+      const val = Number(e.target.value);
+      state.values[id] = val;
+      const out = $("out-" + id);
+      out.textContent = amount(val);
+      out.classList.toggle("neg", val < 0);
+      e.target.closest(".srow").classList.toggle("zero", val === 0);
+    });
+
+    // Portrait upload
+    function setStatus(msg) {
+      $("status").textContent = msg;
+    }
+
+    function loadPhoto(file) {
+      if (!file || !file.type.startsWith("image/")) return setStatus("That file isn’t a picture. Try a JPG or PNG.");
+      if (state.photoUrl) URL.revokeObjectURL(state.photoUrl);
+      state.photoUrl = URL.createObjectURL(file);
+      $("photo").src = state.photoUrl;
+      $("photo").hidden = false;
+      $("empty").hidden = true;
+      $("remove").hidden = false;
+      $("analyze").disabled = false;
+      setStatus("Looking good! Press “Make my Sim”.");
+    }
+
+    $("file").addEventListener("change", (e) => loadPhoto(e.target.files[0]));
+    const drop = $("drop");
+    ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+    ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, () => drop.classList.remove("over")));
+    drop.addEventListener("drop", (e) => { e.preventDefault(); loadPhoto(e.dataTransfer.files[0]); });
+
+    $("remove").addEventListener("click", () => {
+      if (state.photoUrl) URL.revokeObjectURL(state.photoUrl);
+      state.photoUrl = null;
+      $("file").value = "";
+      $("photo").hidden = true;
+      $("photo").removeAttribute("src");
+      $("empty").hidden = false;
+      $("remove").hidden = true;
+      $("analyze").disabled = true;
+      setStatus("");
+    });
+
+    // Settings
+    // Gender & age tiles use the Sims 3 CAS icons (© EA, see assets/SOURCES.md) as masks,
+    // so they recolour with the tile state.
+    const GENDERS = [
+      { id: "female", label: "Female", icon: "assets/gender-female.png" },
+      { id: "male", label: "Male", icon: "assets/gender-male.png" },
+    ];
+    const AGES = [
+      { id: "toddler", label: "Toddler", icon: "assets/age-toddler.png", enabled: false },
+      { id: "child", label: "Child", icon: "assets/age-child.png", enabled: false },
+      { id: "teen", label: "Teen", icon: "assets/age-teen.png", enabled: false },
+      { id: "ya", label: "Young Adult", icon: "assets/age-ya.png", enabled: true },
+      { id: "adult", label: "Adult", icon: "assets/age-adult.png", enabled: true },
+      { id: "elder", label: "Elder", icon: "assets/age-elder.png", enabled: false },
+    ];
+
+    const sim = { gender: "female", age: "ya" };
+
+    function renderTiles(el, items, key, draw) {
+      el.innerHTML = items.map((it) => {
+        const off = it.enabled === false;
+        const on = it.id === sim[key];
+        return `<button class="tile" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-id="${it.id}"
+          ${off ? 'aria-disabled="true"' : ""} title="${it.label}${off ? " (coming later)" : ""}" aria-label="${it.label}${off ? ", not available yet" : ""}">${draw(it)}</button>`;
+      }).join("");
+      $(key + "Name").textContent = items.find((it) => it.id === sim[key]).label;
+    }
+    const drawIcon = (it) => `<span class="ico" style="--ico: url('${it.icon}')" aria-hidden="true"></span>`;
+
+    function bindTiles(el, items, key, draw) {
+      const usable = items.filter((it) => it.enabled !== false);
+      const pick = (id, focus) => {
+        sim[key] = id;
+        renderTiles(el, items, key, draw);
+        if (focus) el.querySelector(`[data-id="${id}"]`).focus();
+      };
+      el.addEventListener("click", (e) => {
+        const t = e.target.closest(".tile");
+        if (t && t.getAttribute("aria-disabled") !== "true") pick(t.dataset.id);
+      });
+      el.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const i = usable.findIndex((it) => it.id === sim[key]);
+        pick(usable[(i + step + usable.length) % usable.length].id, true);
+      });
+      renderTiles(el, items, key, draw);
+    }
+    bindTiles($("genderTiles"), GENDERS, "gender", drawIcon);
+    bindTiles($("ageTiles"), AGES, "age", drawIcon);
+    $("mods").addEventListener("change", (e) => { state.mods = e.target.checked; renderList(); });
+
+    // Fake analysis run
+    $("analyze").addEventListener("click", () => {
+      const lines = F2S.LOADING_LINES;
+      let i = 0;
+      $("scene").classList.add("busy");
+      $("analyze").disabled = true;
+      $("remove").disabled = true;
+      const tick = () => {
+        setStatus(lines[i]);
+        $("needsBar").style.width = `${((i + 1) / lines.length) * 100}%`;
+        i++;
+        if (i < lines.length) return setTimeout(tick, 420);
+        setTimeout(finish, 450);
+      };
+      tick();
+    });
+
+    function finish() {
+      const pool = visibleSliders();
+      const keep = new Set(pool.map((s) => s.id));
+      F2S.SLIDERS.forEach((s) => (state.values[s.id] = keep.has(s.id) ? s.value : 0));
+      state.analyzed = true;
+      $("scene").classList.remove("busy");
+      $("needsBar").style.width = "0";
+      $("analyze").disabled = false;
+      $("remove").disabled = false;
+      $("statErr").textContent = "1.94 mm";
+      $("statHeld").textContent = "2.71 mm";
+      setStatus(`Done! ${pool.length} sliders across 4 presets.`);
+      renderList();
+      toast("Your Sim is ready!");
+    }
+
+    $("reset").addEventListener("click", () => {
+      F2S.SLIDERS.forEach((s) => (state.values[s.id] = 0));
+      renderList();
+    });
+
+    // Face Preset Editor XML (read by its File › Open). Each moved slider becomes one FaceBlend;
+    // a negative value on a two-way slider goes to the opposite-direction FACE resource.
+    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    function presetXML(p) {
+      const blends = presetSliders(p).filter((s) => state.values[s.id] !== 0);
+      if (!blends.length) return null;
+      const rows = blends.map((s) => {
+        const v = state.values[s.id];
+        const dir = s.bidir ? (v < 0 ? " Down" : " Up") : "";
+        return `  <FaceBlend>
+    <Name>${esc(s.name + dir)}</Name>
+    <Amount>${(Math.abs(v) / 256).toFixed(6)}</Amount>
+    <Instance>0</Instance>
+    <Group>0</Group>
+    <Type>${FACE_TYPE}</Type>
+  </FaceBlend>`;
+      });
+      return `<?xml version="1.0" encoding="utf-8"?>
+<FacePreset>
+  <Name>face2sliders ${p.label}</Name>
+  <Region>${p.region}</Region>
+  <!-- Mock-up output with sample values. Instance 0 is a placeholder until extraction (Goal 1) supplies real FACE resource keys. -->
+${rows.join("\n")}
+</FacePreset>
+`;
+    }
+
+    function download(p) {
+      const xml = presetXML(p);
+      if (!xml) return false;
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
+      a.download = `face2sliders-${p.id}.xml`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      return true;
+    }
+
+    $("saveOne").addEventListener("click", () => {
+      const p = currentPreset();
+      toast(download(p) ? `Saved the ${p.label} preset` : `No ${p.label} sliders moved yet`);
+    });
+
+    $("saveAll").addEventListener("click", () => {
+      const ready = PRESETS.filter((p) => presetXML(p));
+      if (!ready.length) return toast("Make your Sim first");
+      ready.forEach((p, i) => setTimeout(() => download(p), i * 300));
+      toast(`Saving ${ready.length} presets`);
+    });
+
+    let toastTimer;
+    function toast(msg) {
+      $("toast").textContent = msg;
+      $("toast").classList.add("on");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $("toast").classList.remove("on"), 1800);
+    }
+
+    renderTabs();
+    renderList();
+  </script>
+</body>
+</html>
