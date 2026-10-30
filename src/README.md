@@ -22,13 +22,11 @@ src/face2sliders/
 ├── face_digestion/     photo -> 3D face with landmarks
 │
 │   Step 2: initialize understanding of sims 3 facial data
-├── conversion/         read in slider data out of .package files and set it equal to face landmarks
+├── slider_basis/       read EA slider data out of .package files and sample it at the face landmarks
 |
 │   Step 3: apply it to Sims 3
-├── correspondence/     line the 3D face up with the Sims head
-├── fit/                solve for slider weights
-├── mapping/            slider weight <-> MasterController number
-├── export/             write the JSON result and Face Preset Editor XML
+├── conversion-fit/       line the 3D face up with the Sims head
+├── export/               write the JSON result and Face Preset Editor XML
 │
 │   Checking the result
 └── eval/               measure whether the result looks like the person
