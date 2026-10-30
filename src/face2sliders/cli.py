@@ -6,6 +6,8 @@ import argparse
 from dataclasses import asdict
 from pathlib import Path
 
+import numpy as np
+
 from face2sliders import __version__
 from face2sliders.config import load_config
 
@@ -33,6 +35,33 @@ def _cmd_digest(args: argparse.Namespace) -> int:
     for problem in result.problems:
         print(f"  - {problem.message}")
     return 0 if result.ok else 1
+
+
+def _cmd_convert(args: argparse.Namespace) -> int:
+    from face2sliders import slider_basis as c
+
+    config = load_config(args.config)
+    pkgs = c.PackageSet(c.find_packages(config))
+    head = c.load_head(pkgs, args.age_gender)
+    sliders = c.load_sliders(pkgs, head)
+    canonical, _ = c.canonical_face(config.landmarker_model)
+    lmap = c.landmark_map(head, canonical)
+    basis = c.slider_basis(head, sliders, lmap)
+
+    out = args.output or config.data_dir / "basis"
+    npz = c.save_basis(basis, out / f"{args.age_gender}.npz")
+    obj = c.export_obj(out / f"{args.age_gender}.obj", head, basis.base[basis.valid])
+    bones = sum(s.kind == "bones" for s in sliders)
+    print(
+        f"{len({s.slider for s in sliders})} EA sliders ({len(sliders)} directions: "
+        f"{bones} bone-driven, {len(sliders) - bones} morphs)"
+    )
+    print(
+        f"Landmarks on the head: {basis.valid.sum()} of {len(basis.valid)}, "
+        f"median snap distance {float(np.nanmedian(lmap.distance)) * 1000:.1f} mm"
+    )
+    print(f"Wrote {npz}\nWrote {obj} (open it to check the landmark placement)")
+    return 0
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
@@ -70,6 +99,17 @@ def main(argv: list[str] | None = None) -> int:
     digest.add_argument("photo", type=Path)
     digest.add_argument("-o", "--output", type=Path, default=None, help="output JSON path")
     digest.set_defaults(func=_cmd_digest)
+
+    convert = sub.add_parser("convert", help="build the EA slider basis at the face landmarks")
+    convert.add_argument(
+        "--age-gender",
+        default="young_adult_female",
+        choices=["young_adult_female", "adult_female", "young_adult_male", "adult_male"],
+    )
+    convert.add_argument(
+        "-o", "--output", type=Path, default=None, help="output folder (default: data/basis)"
+    )
+    convert.set_defaults(func=_cmd_convert)
 
     serve = sub.add_parser("serve", help="run the CAS Studio page with live photo analysis")
     serve.add_argument("--port", type=int, default=8765)

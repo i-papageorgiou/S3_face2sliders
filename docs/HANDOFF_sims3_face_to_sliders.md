@@ -314,11 +314,9 @@ Reconsider the approach if:
 ## 5. Expected outputs of this phase
 
 ```
-/extraction/       Goal 1 + 3 scripts, parsed datasets (do not commit game assets publicly)
-/mapping/          Goal 2 value-mapping notes and code
-/reconstruction/   Goal 4 wrappers and comparison results
-/correspondence/   Goal 5 landmark map and alignment code
-/fit/              Goal 6 solver and CLI
+/slider_basis/     Goal 1 + 3 scripts, parsed datasets (do not commit game assets publicly)
+/face_digestion/   Goal 4 wrappers and comparison results
+/conversion_fit/   Goal 5 alignment, Goal 6 solver and CLI, Goal 2 value mapping
 /eval/             Goal 7 renderer, round-trip tests, likeness results
 /export/           JSON output and Goal 8 Face Preset Editor XML
 /notes/            One short findings note per goal (what worked, what didn't, open questions)

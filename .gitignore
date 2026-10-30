@@ -37,3 +37,4 @@ eval_outputs/
 *.pkl
 /docs/reference_repos
 CLAUDE.md
+/docs/web_cas_head_editor_feasibility.md

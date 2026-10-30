@@ -2,12 +2,13 @@
 
 All code lives in the `face2sliders` package. The plan behind each subpackage is in [docs/HANDOFF_sims3_face_to_sliders.md](../docs/HANDOFF_sims3_face_to_sliders.md), and findings so far go in [notes/](../notes/).
 
-> **Status:** `reconstruction/` has a first MediaPipe Face Landmarker setup. The other subpackages are empty placeholders. Everything below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
+> **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/`, `export/` and `eval/` are empty placeholders. Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
 
-The pipeline has two steps:
+The pipeline has three steps:
 
-1. **Read in the face.** Turn a photo into a 3D face.
-2. **Apply it to Sims 3.** Line that face up with the Sims head, solve for slider weights, and convert them to MasterController values.
+1. **Read in the face.** Turn a photo into face landmarks.
+2. **Understand the Sims face data.** Work out how each slider moves those landmarks on a Sims head.
+3. **Apply it to Sims 3.** Line the photo's landmarks up with the Sims head, solve for slider weights, and convert them to MasterController values.
 
 The sections below follow that order.
 
@@ -19,15 +20,13 @@ src/face2sliders/
 ├── config.py           Resolves game/Mods paths and user settings
 │
 │   Step 1: read in the face
-├── face_digestion/     photo -> 3D face with landmarks
+├── face_digestion/     photo -> checks + 478 face landmarks
 │
-│   Step 2: initialize understanding of sims 3 facial data
-├── conversion/         read in slider data out of .package files and set it equal to face landmarks
-|
+│   Step 2: understand the Sims face data
+├── slider_basis/       read EA slider data out of .package files and sample it at the face landmarks
+│
 │   Step 3: apply it to Sims 3
-├── correspondence/     line the 3D face up with the Sims head
-├── fit/                solve for slider weights
-├── mapping/            slider weight <-> MasterController number
+├── conversion_fit/     align the landmarks, fit slider weights, convert to MasterController values
 ├── export/             write the JSON result and Face Preset Editor XML
 │
 │   Checking the result
@@ -35,12 +34,19 @@ src/face2sliders/
 ```
 
 ### `cli.py`
-The `face2sliders` command. It currently has `--version` and `config`. As each stage becomes usable, it gets a subcommand here (for example `reconstruct <photo>`, `extract`, `fit <photo>`, `eval`).
+The `face2sliders` command:
+- `config`: print the resolved settings,
+- `digest <photo>`: check a portrait and save its face landmarks as JSON,
+- `serve`: run the CAS Studio page with live photo analysis,
+- `convert`: build the EA slider basis at the face landmarks.
+
+As each later stage becomes usable, it gets a subcommand here (for example `fit <photo>`, `eval`).
 
 ### `config.py`
 The single source for every machine-specific setting:
 - the game install and Mods folder (Windows by default; the game lives on a Windows PC),
 - `data_dir`,
+- the face landmarker model file,
 - the MasterController range multiplier,
 - the cap on how many sliders to report.
 
@@ -48,43 +54,46 @@ Settings come from `config.local.toml` and the `F2S_GAME_DIR` / `F2S_MODS_DIR` e
 
 ## Step 1: read in the face
 
-### `reconstruction/`
-Thin wrappers around off-the-shelf photo-to-3D face models (MediaPipe, 3DDFA_V2, DECA/EMOCA, MICA, ...). Every wrapper exposes the same interface: photo(s) in, 3D points or a mesh out. That way the later stages don't care which model is behind it. Heavy ML dependencies get added here only when a candidate is chosen, and only after its license has been checked.
+### `face_digestion/`
+Turns a portrait into face landmarks with the **MediaPipe Face Landmarker**: 478 3D landmarks, face blendshape scores and a facial transformation matrix.
+- `main.py` decodes the photo and checks it: one face, large enough, centred, facing the camera, neutral expression.
+- `landmarks.py` loads the model. Its file is [docs/face_landmarker.task](../docs/face_landmarker.task), found through `config.landmarker_model`.
+- `server.py` serves the CAS Studio page in [html/](../html/) and analyses uploaded photos on this computer only.
 
-The first candidate is the **MediaPipe Face Landmarker**. It returns 3D face landmarks, face blendshape scores and a facial transformation matrix for one face per image.
-- Model file: [docs/face_landmarker.task](../docs/face_landmarker.task). The code loads it by a path relative to the repo root, so run it from the repo root.
-- The `mediapipe` package is not yet a project dependency. Install it with `uv add mediapipe` before running this stage.
+Other photo-to-3D models (3DDFA_V2, DECA/EMOCA, MICA, ...) could be added here behind the same interface, only after their license has been checked.
 
-Output: the face in the reconstruction model's own topology (landmarks or mesh). It knows nothing about Sims yet.
+Output: the face in MediaPipe's own topology. It knows nothing about Sims yet.
 
-## Step 2: apply it to Sims 3
+## Step 2: understand the Sims face data
 
-### `extraction/`
-Supplies the Sims side of the comparison. It reads Sims 3 `.package` files and turns them into plain numeric data:
-- the **base head mesh** (vertices + faces) for an age/gender,
-- every facial slider's **FACE resource**, resolved to a per-vertex delta (and bone adjustments, if sliders turn out to use them),
-- metadata per slider: name, source (EA or which mod), CAS panel, and whether it is one half of a bidirectional pair.
+### `slider_basis/`
+Supplies the Sims side of the comparison. It reads the game's `.package` files and builds a **slider basis**: how each slider moves the 478 landmarks on the Sims head.
+- `dbpf.py`: package index, RefPack decompression, name map.
+- `formats.py`: the slider, morph, bone-pose, mesh, skin and skeleton formats.
+- `sliders.py`: the base head and every slider direction as per-vertex movement. Morph sliders move vertices directly. Bone sliders move face bones through the skeleton.
+- `landmark_basis.py`: places MediaPipe's landmarks on the Sims head and samples the sliders there.
 
-It runs against both the EA game files and the user's Mods folder (custom slider packs and override packs). Output goes to `data/`, which is git-ignored, as NPZ or OBJ + JSON. Extraction runs once per install on the user's machine, not per photo, and the extracted data is never shipped.
+It currently reads EA sliders only; custom slider mods (Goal 3) are planned. `face2sliders convert` writes `data/basis/<age_gender>.npz` (git-ignored) plus an `.obj` for a visual check. It runs once per install, not per photo. Findings are in [notes/goal1_extraction.md](../notes/goal1_extraction.md).
 
-Likely also home to: redundancy detection between sliders (cosine similarity of deltas).
+Likely also home to: redundancy detection between sliders (cosine similarity of their effects).
 
-### `correspondence/`
-Puts the face from Step 1 and the Sims head into the same coordinate frame:
-- a **landmark map**: about 50–100 named points (eye corners, nose tip, mouth corners, jawline, ...) with their vertex index on the Sims head and on each reconstruction model's topology,
+## Step 3: apply it to Sims 3
+
+### `conversion_fit/`
+Goals 2, 5 and 6, in order:
+
+**Alignment (Goal 5).** Puts the photo's landmarks and the Sims head into the same coordinate frame:
 - **similarity alignment** (scale, rotation, translation),
 - possibly **dense correspondence** (non-rigid ICP), if sparse landmarks turn out not to be enough.
 
-### `fit/`
-Solves for the slider weights that best reproduce the aligned face, treating the head as `base + Σ weight_i × delta_i`:
+**Fit (Goal 6).** Solves for the slider weights that best reproduce the aligned face, treating the head as `base + Σ weight_i × delta_i`:
 - bounded least squares (bounds = the user's legal slider range),
 - an elastic net penalty, so the result is sparse and stable,
 - each direction of a bidirectional slider as its own weight, never both active,
 - a cap on the number of non-zero sliders,
 - stylization handling (fit raw geometry vs. fit the offset from an average human face).
 
-### `mapping/`
-Converts the fitted morph weights into the number MasterController shows in CAS (about -256…256, scaled by the user's multiplier), and back. It handles the bidirectional case: two non-negative FACE weights ↔ one signed MasterController value. It also records any sliders that don't combine additively.
+**MasterController values (Goal 2).** Converts the fitted weights into the number MasterController shows in CAS (about -256…256, scaled by the user's multiplier), and back. It handles the bidirectional case: two non-negative FACE weights ↔ one signed MasterController value. It also records any sliders that don't combine additively.
 
 The result is the list the user sees: slider name, source, CAS panel and value, which they type into CAS by hand.
 
@@ -109,24 +118,21 @@ STEP 1: READ IN THE FACE (per photo)
   photo(s)
      │
      ▼
-  reconstruction ──► 3D face (model's own topology)           ◄── docs/face_landmarker.task
+  face_digestion ──► checks + 478 face landmarks              ◄── docs/face_landmarker.task
      │
      │
-STEP 2: APPLY IT TO SIMS 3
+STEP 2: UNDERSTAND THE SIMS FACE DATA (once per install)
      │
-     │    game install + Mods folder ──► extraction ──► data/
-     │       (.package files)          (once per install,   base head mesh
-     │                                  or when mods change) per-slider deltas
+     │    game install + Mods folder ──► slider_basis ──► data/basis/
+     │       (.package files)          (once per install,   base head at the landmarks
+     │                                  or when mods change) per-slider landmark movement
      │                                                       slider metadata
-     ▼
-  correspondence ──► face aligned to the Sims base head      ◄── data/ (base mesh)
      │
+STEP 3: APPLY IT TO SIMS 3
      ▼
-  fit ─────────────► slider weights (sparse, bounded)         ◄── data/ (deltas), config
-     │
-     ▼
-  mapping ─────────► MasterController values                  ◄── config (multiplier)
-     │
+  conversion_fit ──► landmarks aligned to the Sims head       ◄── data/basis/
+     │           ──► slider weights (sparse, bounded)          ◄── config
+     │           ──► MasterController values                   ◄── config (multiplier)
      ▼
   export ──────────► JSON file: ranked list of slider name · source · CAS panel · value
      │                          (+ FACE key and raw weight per slider)
@@ -140,7 +146,7 @@ STEP 2: APPLY IT TO SIMS 3
 
 CHECKING THE RESULT (development only)
 
-  known Sim ──► screenshot ──► Steps 1 + 2 ──► recovered values
+  known Sim ──► screenshot ──► Steps 1 + 3 ──► recovered values
                                                     │
                 true values ───────── compare ◄─────┘
 
@@ -150,13 +156,11 @@ CHECKING THE RESULT (development only)
 ### Order of work
 Build in the same order as the pipeline:
 
-1. **reconstruction**. Get a 3D face out of a photo, starting with MediaPipe, and record the license of each candidate in the [reconstruction note](../notes/goal4_reconstruction.md).
-2. **extraction**, for EA sliders. Step 2 can't be tested without the base mesh and deltas. The handoff rates this the biggest risk, so start it early, alongside 1.
-3. **correspondence**, once 1 and 2 give a face and a head to align.
-4. **mapping**. Needs in-game experiments on the Windows PC. Can run alongside 1–3.
-5. **fit**, once 2, 3 and 4 exist.
-6. **eval**. The round-trip test is the deciding feasibility check.
-7. **extraction for custom mods**, at any point after EA extraction works. It doesn't block the rest.
-8. **export** to Face Preset Editor XML, once fit produces results. The JSON writer comes with fit.
+1. **face_digestion**. Get face landmarks out of a photo, starting with MediaPipe, and record the license of each candidate in the [reconstruction note](../notes/goal4_reconstruction.md). Done for MediaPipe.
+2. **slider_basis**, for EA sliders. Step 3 can't be tested without it. Done; see the [Goal 1 note](../notes/goal1_extraction.md).
+3. **conversion_fit**: alignment once 1 and 2 give a face and a head to align; the MasterController mapping needs in-game experiments and can run alongside; the fit comes once both exist.
+4. **eval**. The round-trip test is the deciding feasibility check.
+5. **slider_basis for custom mods**, at any point after EA extraction works. It doesn't block the rest.
+6. **export** to Face Preset Editor XML, once the fit produces results. The JSON writer comes with the fit.
 
 Each stage should be runnable on its own from saved intermediate files, so one stage can be iterated on without re-running the stages before it.
