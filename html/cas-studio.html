@@ -203,6 +203,7 @@
     .drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; z-index: 2; }
     .drop:focus-within, .drop.over { box-shadow: inset 0 0 0 4px var(--green), inset 0 3px 10px rgba(6, 26, 56, 0.35); }
     .drop img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .drop canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; }
     .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px; color: var(--blue-dark); }
     .empty .silhouette { width: 30%; height: auto; color: #a9c8e4; }
     .empty strong { font-size: 1.15rem; font-weight: 900; }
@@ -265,6 +266,7 @@
     .slider-list { flex: 1; overflow-y: auto; padding: 8px 12px 12px; }
     .waiting { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 18px; text-align: center; color: var(--muted); font-weight: 700; }
     .waiting b { color: var(--blue-dark); font-size: 1.02rem; }
+    .sample-note { margin: 0 0 6px; padding: 6px 10px; border-radius: 10px; background: #fff6d6; color: #7a5a00; font-size: 0.78rem; font-weight: 800; text-align: center; }
     .srow { padding: 10px 8px 6px; border-radius: 12px; }
     .srow + .srow { border-top: 1px dashed #c3dbef; }
     .srow.zero { opacity: 0.55; }
@@ -367,6 +369,7 @@
               <span>Drop a photo here or click to choose one</span>
             </span>
             <img id="photo" alt="Your uploaded portrait" hidden>
+            <canvas id="points" aria-hidden="true"></canvas>
             <span class="scan" aria-hidden="true"></span>
           </label>
         </div>
@@ -380,7 +383,7 @@
         <button class="btn ghost" id="remove" hidden>Remove photo</button>
         <button class="btn green" id="analyze" disabled>Make my Sim</button>
       </div>
-      <p class="privacy">Your photo stays on this computer. Nothing is uploaded anywhere.</p>
+      <p class="privacy">Your photo stays on this computer. Only the face2sliders app running here sees it.</p>
 
       <div class="stage-foot">
         <span class="stat">Landmark fit error <b id="statErr">–</b></span>
@@ -433,6 +436,8 @@
       values: Object.fromEntries(F2S.SLIDERS.map((s) => [s.id, 0])),
       analyzed: false,
       photoUrl: null,
+      file: null,
+      landmarks: null, // [[x, y, z], …] normalised to the photo, from /api/analyze
     };
 
     const $ = (id) => document.getElementById(id);
@@ -466,7 +471,7 @@
         $("list").innerHTML = `<div class="waiting">${F2S.plumbob()}<b>No values yet</b>Upload your portrait and press “Make my Sim”. Suggested values appear here.</div>`;
         return;
       }
-      $("list").innerHTML = items
+      $("list").innerHTML = `<p class="sample-note">Sample values: slider fitting isn’t built yet</p>` + items
         .map((s) => {
           const val = state.values[s.id];
           const min = s.bidir ? -256 : 0;
@@ -512,6 +517,8 @@
       if (!file || !file.type.startsWith("image/")) return setStatus("That file isn’t a picture. Try a JPG or PNG.");
       if (state.photoUrl) URL.revokeObjectURL(state.photoUrl);
       state.photoUrl = URL.createObjectURL(file);
+      state.file = file;
+      clearResult();
       $("photo").src = state.photoUrl;
       $("photo").hidden = false;
       $("empty").hidden = true;
@@ -519,6 +526,38 @@
       $("analyze").disabled = false;
       setStatus("Looking good! Press “Make my Sim”.");
     }
+
+    function clearResult() {
+      state.landmarks = null;
+      state.analyzed = false;
+      F2S.SLIDERS.forEach((s) => (state.values[s.id] = 0));
+      drawPoints();
+      renderList();
+    }
+
+    // Face points over the photo. The <img> uses object-fit: cover, so map through the same crop.
+    function drawPoints() {
+      const canvas = $("points");
+      const box = canvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.round(box.width * dpr);
+      canvas.height = Math.round(box.height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const img = $("photo");
+      if (!state.landmarks || img.hidden || !img.naturalWidth) return;
+      const scale = Math.max(canvas.width / img.naturalWidth, canvas.height / img.naturalHeight);
+      const ox = (canvas.width - img.naturalWidth * scale) / 2;
+      const oy = (canvas.height - img.naturalHeight * scale) / 2;
+      ctx.fillStyle = "rgba(106, 212, 63, 0.9)";
+      const r = 1.3 * dpr;
+      for (const [x, y] of state.landmarks) {
+        ctx.beginPath();
+        ctx.arc(ox + x * img.naturalWidth * scale, oy + y * img.naturalHeight * scale, r, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+    window.addEventListener("resize", drawPoints);
 
     $("file").addEventListener("change", (e) => loadPhoto(e.target.files[0]));
     const drop = $("drop");
@@ -529,6 +568,8 @@
     $("remove").addEventListener("click", () => {
       if (state.photoUrl) URL.revokeObjectURL(state.photoUrl);
       state.photoUrl = null;
+      state.file = null;
+      clearResult();
       $("file").value = "";
       $("photo").hidden = true;
       $("photo").removeAttribute("src");
@@ -591,35 +632,76 @@
     bindTiles($("ageTiles"), AGES, "age", drawIcon);
     $("mods").addEventListener("change", (e) => { state.mods = e.target.checked; renderList(); });
 
-    // Fake analysis run
-    $("analyze").addEventListener("click", () => {
+    // Analysis: the photo goes to the local face2sliders server (`uv run face2sliders serve`),
+    // which checks it and returns the face landmarks. Slider values are still the samples.
+    const OFFLINE = "Can’t reach the face2sliders app. Start it with “uv run face2sliders serve”.";
+
+    function loadingLines() {
       const lines = F2S.LOADING_LINES;
       let i = 0;
+      let timer;
+      const done = new Promise((resolve) => {
+        const tick = () => {
+          setStatus(lines[i]);
+          $("needsBar").style.width = `${((i + 1) / lines.length) * 100}%`;
+          i++;
+          timer = i < lines.length ? setTimeout(tick, 420) : setTimeout(resolve, 450);
+        };
+        tick();
+      });
+      return { done, stop: () => clearTimeout(timer) };
+    }
+
+    async function analyzePhoto(file) {
+      let res;
+      try {
+        res = await fetch("/api/analyze", { method: "POST", body: file });
+      } catch {
+        throw new Error(OFFLINE);
+      }
+      const body = await res.json().catch(() => null);
+      if (!body) throw new Error(OFFLINE);
+      if (!res.ok) throw new Error(body.error);
+      return body;
+    }
+
+    $("analyze").addEventListener("click", async () => {
       $("scene").classList.add("busy");
       $("analyze").disabled = true;
       $("remove").disabled = true;
-      const tick = () => {
-        setStatus(lines[i]);
-        $("needsBar").style.width = `${((i + 1) / lines.length) * 100}%`;
-        i++;
-        if (i < lines.length) return setTimeout(tick, 420);
-        setTimeout(finish, 450);
-      };
-      tick();
+      clearResult();
+      const loading = loadingLines();
+      try {
+        const [, result] = await Promise.all([loading.done, analyzePhoto(state.file)]);
+        finish(result);
+      } catch (err) {
+        loading.stop();
+        endBusy();
+        setStatus(err.message);
+      }
     });
 
-    function finish() {
-      const pool = visibleSliders();
-      const keep = new Set(pool.map((s) => s.id));
-      F2S.SLIDERS.forEach((s) => (state.values[s.id] = keep.has(s.id) ? s.value : 0));
-      state.analyzed = true;
+    function endBusy() {
       $("scene").classList.remove("busy");
       $("needsBar").style.width = "0";
       $("analyze").disabled = false;
       $("remove").disabled = false;
-      $("statErr").textContent = "1.94 mm";
-      $("statHeld").textContent = "2.71 mm";
-      setStatus(`Done! ${pool.length} sliders across 4 presets.`);
+    }
+
+    function finish(result) {
+      endBusy();
+      state.landmarks = result.landmarks.length ? result.landmarks : null;
+      drawPoints();
+      if (!result.ok) {
+        setStatus(result.problems.map((p) => p.message).join(" "));
+        toast("This photo needs another try");
+        return;
+      }
+      const pool = visibleSliders();
+      const keep = new Set(pool.map((s) => s.id));
+      F2S.SLIDERS.forEach((s) => (state.values[s.id] = keep.has(s.id) ? s.value : 0));
+      state.analyzed = true;
+      setStatus(`Found your face (${result.landmarks.length} points). Sliders show sample values for now.`);
       renderList();
       toast("Your Sim is ready!");
     }
