@@ -19,10 +19,10 @@ src/face2sliders/
 ├── config.py           Resolves game/Mods paths and user settings
 │
 │   Step 1: read in the face
-├── face_digestion/     photo -> 3D face
+├── face_digestion/     photo -> 3D face with landmarks
 │
 │   Step 2: initialize understanding of sims 3 facial data
-├── extraction/         read the Sims head and slider data out of .package files
+├── conversion/         read in slider data out of .package files and set it equal to face landmarks
 |
 │   Step 3: apply it to Sims 3
 ├── correspondence/     line the 3D face up with the Sims head
