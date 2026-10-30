@@ -2,7 +2,7 @@
 
 All code lives in the `face2sliders` package. The plan behind each subpackage is in [docs/HANDOFF_sims3_face_to_sliders.md](../docs/HANDOFF_sims3_face_to_sliders.md), and findings so far go in [notes/](../notes/).
 
-> **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/`, `export/` and `eval/` are empty placeholders. Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
+> **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/` and the JSON part of `export/` have a first, unvalidated version; `eval/` is an empty placeholder. Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
 
 The pipeline has three steps:
 
@@ -38,9 +38,10 @@ The `face2sliders` command:
 - `config`: print the resolved settings,
 - `digest <photo>`: check a portrait and save its face landmarks as JSON,
 - `serve`: run the CAS Studio page with live photo analysis,
-- `convert`: build the EA slider basis at the face landmarks.
+- `convert`: build the EA slider basis at the face landmarks,
+- `fit <photo or .face.json>`: fit slider values to the face and write the JSON result.
 
-As each later stage becomes usable, it gets a subcommand here (for example `fit <photo>`, `eval`).
+As each later stage becomes usable, it gets a subcommand here (for example `eval`).
 
 ### `config.py`
 The single source for every machine-specific setting:
@@ -80,7 +81,10 @@ Likely also home to: redundancy detection between sliders (cosine similarity of 
 ## Step 3: apply it to Sims 3
 
 ### `conversion_fit/`
-Goals 2, 5 and 6, in order:
+Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* in the photo already matches landmark *i* on the Sims head; only the coordinate frame differs. Goals 2, 5 and 6, in order:
+- `align.py`: photo landmarks → fit target on the Sims head, either the raw face shape (`--strategy raw`, the default) or the face's difference from MediaPipe's average face added to the Sims head (`--strategy offset`).
+- `fit.py`: bounded elastic-net fit with `scipy.optimize.lsq_linear`, one weight per FACE half, one half per slider, capped at `max_sliders`; optional `--holdout` for the overfitting check.
+- `mapping.py`: weight ↔ MasterController value (`round(256 × weight)`, signed by direction) and region flags → CAS panel.
 
 **Alignment (Goal 5).** Puts the photo's landmarks and the Sims head into the same coordinate frame:
 - **similarity alignment** (scale, rotation, translation),
@@ -99,8 +103,8 @@ The result is the list the user sees: slider name, source, CAS panel and value, 
 
 ### `export/`
 Writes the result to disk. It never writes game files.
-- **JSON** (always): the ranked slider list, plus each slider's FACE resource key and raw weight. The schema is under "Output file" in the [handoff](../docs/HANDOFF_sims3_face_to_sliders.md).
-- **Face Preset Editor XML** (with `--fpe-xml <file>`): one `Head` preset holding every slider. The user loads it into [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, which turns it into a face preset to install and pick in CAS's Head & Ears panel. The format is in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
+- **JSON** (always, `result.py`): the ranked slider list, plus each slider's FACE resource key and raw weight. The schema is under "Output file" in the [handoff](../docs/HANDOFF_sims3_face_to_sliders.md).
+- **Face Preset Editor XML** (with `--fpe-xml <file>`, `fpe_xml.py`): one `Head` preset holding every slider. The user loads it into [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, which turns it into a face preset to install and pick in CAS's Head & Ears panel. The format is in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
 
 ## Checking the result
 

@@ -1,6 +1,6 @@
 # Goal 8: Face Preset Editor export
 
-**Status:** in progress (desk research done; export not written, in-game check not done)
+**Status:** in progress (desk research done; export written in `export/fpe_xml.py`, not yet converted or checked in game)
 **Verdict:** (pending)
 
 ## Question

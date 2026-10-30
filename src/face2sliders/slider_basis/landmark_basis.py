@@ -112,7 +112,7 @@ def canonical_face(task_path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 # Aligning it to the Sims head
-def _similarity(src: np.ndarray, dst: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+def similarity(src: np.ndarray, dst: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
     """Least-squares scale, rotation and translation taking src onto dst (Umeyama)."""
     mu_s, mu_d = src.mean(0), dst.mean(0)
     s, d = src - mu_s, dst - mu_d
@@ -182,7 +182,7 @@ def align_canonical(head: HeadMesh, canonical: np.ndarray, iterations: int = 40)
     for _ in range(iterations):
         dist, nearest = tree.query(points)
         keep = dist <= np.quantile(dist, 0.8)  # ignore the worst matches (e.g. eye holes)
-        scale, rotation, shift = _similarity(points[keep], head.vertices[nearest[keep]])
+        scale, rotation, shift = similarity(points[keep], head.vertices[nearest[keep]])
         points = scale * points @ rotation.T + shift
     return points
 
