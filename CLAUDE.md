@@ -12,7 +12,7 @@ Photo → Sims 3 CAS facial slider values (NRaas MasterController scale). Curren
 
 ## Layout
 
-- `src/face2sliders/`: one subpackage per goal (`extraction` for Goals 1 and 3, `mapping`, `reconstruction`, `correspondence`, `fit`, `eval`, `export` for Goal 8), plus `config.py` and `cli.py`
+- `src/face2sliders/`: one subpackage per pipeline stage (`face_digestion` for Goal 4, `slider_basis` for Goals 1 and 3, `conversion_fit` for Goals 2, 5 and 6, `eval` for Goal 7, `export` for Goal 8), plus `config.py` and `cli.py`. [src/README.md](src/README.md) explains each.
 - `notes/`: one findings note per goal, copied from `notes/_TEMPLATE.md`. Each must end with a verdict (feasible / feasible with caveats / not feasible) and its evidence.
 - `data/`: extracted datasets. Git-ignored by default.
 - `tests/`: pytest

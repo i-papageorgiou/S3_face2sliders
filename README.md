@@ -37,12 +37,13 @@ Do **not** commit or redistribute EA game assets, custom slider mod data, or any
 
 | Goal | Topic | Code | Findings |
 |---|---|---|---|
-| 1 | Extract EA slider data | `extraction/` | [notes](notes/goal1_extraction.md) |
-| 2 | Slider model and MasterController mapping | `mapping/` | [notes](notes/goal2_mapping.md) |
-| 3 | Custom slider mods | `extraction/` | [notes](notes/goal3_custom_sliders.md) |
-| 4 | Photo-to-3D reconstruction | `reconstruction/` | [notes](notes/goal4_reconstruction.md) |
-| 5 | Correspondence and alignment | `correspondence/` | [notes](notes/goal5_correspondence.md) |
-| 6 | Fitting prototype | `fit/` | [notes](notes/goal6_fit.md) |
+| 1 | Extract EA slider data | `slider_basis/` | [notes](notes/goal1_extraction.md) |
+| 2 | Slider model and MasterController mapping | `conversion_fit/` | [notes](notes/goal2_mapping.md) |
+| 3 | Custom slider mods | `slider_basis/` | [notes](notes/goal3_custom_sliders.md) |
+| 4 | Photo-to-3D reconstruction | `face_digestion/` | [notes](notes/goal4_reconstruction.md) |
+| 5 | Correspondence and alignment | `conversion_fit/` | [notes](notes/goal5_correspondence.md) |
+| 6 | Fitting prototype | `conversion_fit/` | [notes](notes/goal6_fit.md) |
 | 7 | Evaluation | `eval/` | [notes](notes/goal7_evaluation.md) |
+| 8 | Face Preset Editor export | `export/` | [notes](notes/goal8_export.md) |
 
 Code paths are relative to `src/face2sliders/`. [src/README.md](src/README.md) explains each folder and how the stages connect.
