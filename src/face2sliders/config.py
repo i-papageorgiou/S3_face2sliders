@@ -29,6 +29,7 @@ class Config:
     game_install_dir: Path = Path("C:/Program Files (x86)/Electronic Arts/The Sims 3")
     mods_dir: Path = Path.home() / "Documents/Electronic Arts/The Sims 3/Mods/Packages"
     data_dir: Path = Path("data")
+    landmarker_model: Path = Path("docs/face_landmarker.task")
     mastercontroller_multiplier: float = 1.0
     max_sliders: int = 25
 
