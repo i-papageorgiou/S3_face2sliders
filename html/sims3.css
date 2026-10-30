@@ -221,6 +221,7 @@ a { color: var(--blue); }
   cursor: pointer;
 }
 .cas-range:focus { outline: none; }
+.cas-range:disabled { cursor: default; }
 .cas-range::-webkit-slider-runnable-track {
   height: 8px;
   border-radius: 999px;

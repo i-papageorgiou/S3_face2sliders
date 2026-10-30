@@ -119,6 +119,8 @@
 
     .toggle { display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer; }
     .toggle input { width: 18px; height: 18px; accent-color: var(--green-dark); }
+    .toggle:has(input:disabled) { opacity: 0.5; cursor: not-allowed; }
+    .toggle input:disabled { cursor: not-allowed; }
 
     /* Sims 2-style numbered how-to */
     .howto { list-style: none; margin: 0; padding: 12px 14px 14px; counter-reset: step; display: flex; flex-direction: column; gap: 10px; }
@@ -338,7 +340,7 @@
             <div class="cas-heading"><h3 id="ageLabel">Age</h3><span id="ageName"></span></div>
             <div class="tiles" id="ageTiles" role="radiogroup" aria-labelledby="ageLabel"></div>
           </div>
-          <label class="toggle"><input type="checkbox" id="mods" checked> Use my custom slider mods</label>
+          <label class="toggle" title="Use my custom slider mods (coming later)"><input type="checkbox" id="mods" disabled aria-label="Use my custom slider mods, not available yet"> Use my custom slider mods</label>
         </div>
       </div>
       <div class="panel">
@@ -398,7 +400,8 @@
       <div class="cas-title"><h2 id="panelName">Face preset</h2><span id="panelCount"></span></div>
       <div class="slider-list" id="list" role="tabpanel"></div>
       <div class="cas-foot">
-        <button class="btn ghost small" id="reset">Reset</button>
+        <!-- Sliders are read-only for now, so Reset stays hidden. -->
+        <button class="btn ghost small" id="reset" hidden>Reset</button>
         <button class="btn small" id="saveOne">Save this preset</button>
         <span class="spacer"></span>
         <button class="orb done active" id="saveAll" title="Done: save all presets" aria-label="Done: save all presets">
@@ -432,9 +435,10 @@
 
     const state = {
       preset: "face",
-      mods: true,
+      mods: false, // custom slider mods are "coming later"; the checkbox is disabled
       values: Object.fromEntries(F2S.SLIDERS.map((s) => [s.id, 0])),
       analyzed: false,
+      rejected: false, // the last photo failed the checks
       photoUrl: null,
       file: null,
       landmarks: null, // [[x, y, z], …] normalised to the photo, from /api/analyze
@@ -468,7 +472,9 @@
       const moved = items.filter((s) => state.values[s.id] !== 0).length;
       $("panelCount").textContent = state.analyzed ? `${moved} of ${items.length} moved` : "";
       if (!state.analyzed) {
-        $("list").innerHTML = `<div class="waiting">${F2S.plumbob()}<b>No values yet</b>Upload your portrait and press “Make my Sim”. Suggested values appear here.</div>`;
+        $("list").innerHTML = state.rejected
+          ? `<div class="waiting">${F2S.plumbob()}<b>Invalid photo, try again</b>The reasons are shown under your photo.</div>`
+          : `<div class="waiting">${F2S.plumbob()}<b>No values yet</b>Upload your portrait and press “Make my Sim”. Suggested values appear here.</div>`;
         return;
       }
       $("list").innerHTML = `<p class="sample-note">Sample values: slider fitting isn’t built yet</p>` + items
@@ -482,7 +488,7 @@
               ${F2S.sourceBadge(s)}
               <span class="mc-value ${val < 0 ? "neg" : ""}" id="out-${s.id}" title="Face Preset Editor amount">${amount(val)}</span>
             </div>
-            <input class="cas-range" type="range" min="${min}" max="256" value="${val}" data-id="${s.id}" aria-label="${s.name}">
+            <input class="cas-range" type="range" min="${min}" max="256" value="${val}" data-id="${s.id}" aria-label="${s.name}" disabled>
             <div class="ends"><span>${s.bidir ? "−1" : "0"}</span><span>${s.bidir ? "0" : ""}</span><span>1</span></div>
           </div>`;
         })
@@ -530,6 +536,7 @@
     function clearResult() {
       state.landmarks = null;
       state.analyzed = false;
+      state.rejected = false;
       F2S.SLIDERS.forEach((s) => (state.values[s.id] = 0));
       drawPoints();
       renderList();
@@ -693,6 +700,8 @@
       state.landmarks = result.landmarks.length ? result.landmarks : null;
       drawPoints();
       if (!result.ok) {
+        state.rejected = true;
+        renderList();
         setStatus(result.problems.map((p) => p.message).join(" "));
         toast("This photo needs another try");
         return;
