@@ -11,9 +11,10 @@ from pathlib import Path
 import numpy as np
 
 from face2sliders import __version__
+from face2sliders import conversion_fit as defaults
 from face2sliders.config import load_config
 
-AGE_GENDERS = ["young_adult_female", "adult_female", "young_adult_male", "adult_male"]
+AGE_GENDERS = defaults.AGE_GENDERS
 
 
 def _cmd_config(args: argparse.Namespace) -> int:
@@ -69,11 +70,10 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 
 def _cmd_fit(args: argparse.Namespace) -> int:
-    from face2sliders.conversion_fit.align import align_offset, align_raw, photo_points
-    from face2sliders.conversion_fit.fit import fit
+    from face2sliders.conversion_fit.pipeline import basis_path, fit_face
     from face2sliders.export.fpe_xml import write_preset
-    from face2sliders.export.result import result_dict, write_result
-    from face2sliders.slider_basis import canonical_face, load_basis
+    from face2sliders.export.result import write_result
+    from face2sliders.slider_basis import load_basis
 
     config = load_config(args.config)
     # A saved digest (from `digest`) skips the landmarker; a photo is digested first.
@@ -91,24 +91,16 @@ def _cmd_fit(args: argparse.Namespace) -> int:
             print(f"  - {problem['message']}", file=sys.stderr)
         return 1
 
-    basis = load_basis(args.basis or config.data_dir / "basis" / f"{args.age_gender}.npz")
-    points = photo_points(face)
-    if args.strategy == "offset":
-        canonical, _ = canonical_face(config.landmarker_model)
-        target = align_offset(points, basis, canonical)
-    else:
-        target = align_raw(points, basis)
-    result = fit(
+    basis = load_basis(args.basis or basis_path(config, args.age_gender))
+    out, result = fit_face(
+        face,
+        args.face.name,
         basis,
-        target,
-        multiplier=config.mastercontroller_multiplier,
-        max_sliders=config.max_sliders,
+        config,
+        strategy=args.strategy,
         l1=args.l1,
         l2=args.l2,
         holdout=args.holdout,
-    )
-    out = result_dict(
-        result, basis, args.face.name, config.mastercontroller_multiplier, args.strategy
     )
     write_result(out, args.output)
     if args.fpe_xml:
@@ -136,7 +128,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     config = load_config(args.config)
     with load_landmarker(config.landmarker_model) as landmarker:
-        server = make_server(landmarker, args.port)
+        server = make_server(landmarker, args.port, config=config)
         url = f"http://127.0.0.1:{args.port}/cas-studio.html"
         print(f"CAS Studio running at {url} (Ctrl+C to stop)")
         if not args.no_browser:
@@ -173,21 +165,28 @@ def main(argv: list[str] | None = None) -> int:
 
     fit = sub.add_parser("fit", help="fit slider values to a photo and write the JSON result")
     fit.add_argument("face", type=Path, help="a photo, or a .face.json saved by `digest`")
-    fit.add_argument("--age-gender", default="young_adult_female", choices=AGE_GENDERS)
+    fit.add_argument("--age-gender", default=defaults.AGE_GENDER, choices=AGE_GENDERS)
     fit.add_argument(
         "--basis", type=Path, default=None, help="default: data/basis/<age-gender>.npz"
     )
     fit.add_argument(
         "--strategy",
-        default="raw",
+        default=defaults.STRATEGY,
         choices=["raw", "offset"],
         help="raw: match the face shape directly; offset: apply the face's difference "
         "from an average human face to the Sim head",
     )
-    fit.add_argument("--l1", type=float, default=1.0, help="sparsity penalty (mm² per weight)")
-    fit.add_argument("--l2", type=float, default=1.0, help="smoothness penalty (mm² per weight²)")
     fit.add_argument(
-        "--holdout", type=float, default=0.0, help="share of landmarks hidden from the fit, 0–1"
+        "--l1", type=float, default=defaults.L1, help="sparsity penalty (mm² per weight)"
+    )
+    fit.add_argument(
+        "--l2", type=float, default=defaults.L2, help="smoothness penalty (mm² per weight²)"
+    )
+    fit.add_argument(
+        "--holdout",
+        type=float,
+        default=defaults.HOLDOUT,
+        help="share of landmarks hidden from the fit, 0–1",
     )
     fit.add_argument("-o", "--out", dest="output", type=Path, default=None, help="output JSON")
     fit.add_argument(

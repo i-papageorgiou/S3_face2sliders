@@ -37,7 +37,7 @@ src/face2sliders/
 The `face2sliders` command:
 - `config`: print the resolved settings,
 - `digest <photo>`: check a portrait and save its face landmarks as JSON,
-- `serve`: run the CAS Studio page with live photo analysis,
+- `serve`: run the CAS Studio page with live photo analysis and slider fitting,
 - `convert`: build the EA slider basis at the face landmarks,
 - `fit <photo or .face.json>`: fit slider values to the face and write the JSON result.
 
@@ -59,7 +59,7 @@ Settings come from `config.local.toml` and the `F2S_GAME_DIR` / `F2S_MODS_DIR` e
 Turns a portrait into face landmarks with the **MediaPipe Face Landmarker**: 478 3D landmarks, face blendshape scores and a facial transformation matrix.
 - `main.py` decodes the photo and checks it: one face, large enough, centred, facing the camera, neutral expression.
 - `landmarks.py` loads the model. Its file is [docs/face_landmarker.task](../docs/face_landmarker.task), found through `config.landmarker_model`.
-- `server.py` serves the CAS Studio page in [html/](../html/) and analyses uploaded photos on this computer only.
+- `server.py` serves the CAS Studio page in [html/](../html/) and analyses uploaded photos on this computer only. For a usable photo it also runs the slider fit with `fit`'s default settings and the page's age and gender, so the page shows the values `face2sliders fit` would write.
 
 Other photo-to-3D models (3DDFA_V2, DECA/EMOCA, MICA, ...) could be added here behind the same interface, only after their license has been checked.
 
@@ -85,6 +85,7 @@ Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* i
 - `align.py`: photo landmarks → fit target on the Sims head, either the raw face shape (`--strategy raw`, the default) or the face's difference from MediaPipe's average face added to the Sims head (`--strategy offset`).
 - `fit.py`: bounded elastic-net fit with `scipy.optimize.lsq_linear`, one weight per FACE half, one half per slider, capped at `max_sliders`; optional `--holdout` for the overfitting check.
 - `mapping.py`: weight ↔ MasterController value (`round(256 × weight)`, signed by direction) and region flags → CAS panel.
+- `pipeline.py`: the three steps above for one face. `face2sliders fit` and the CAS Studio server both call it; the package's `__init__.py` holds their shared default settings.
 
 **Alignment (Goal 5).** Puts the photo's landmarks and the Sims head into the same coordinate frame:
 - **similarity alignment** (scale, rotation, translation),

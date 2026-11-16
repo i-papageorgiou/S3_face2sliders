@@ -413,7 +413,8 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="sims3.js"></script>
+  <!-- Bump ?v= when sims3.js changes: the local server sends no cache rules, so browsers reuse old copies. -->
+  <script src="sims3.js?v=3"></script>
   <script>
     const ICONS = {
       face: '<circle cx="12" cy="11" r="7"/><path d="M8 20h8"/>',
@@ -423,11 +424,11 @@
     };
 
     // Face Preset Editor presets cover one region each (CBLN preset type). The XML "Region"
-    // values are the ones the editor's XML reader accepts. Which CAS panels belong to the
-    // Face preset is unverified (Goal 2).
+    // values are the ones the editor's XML reader accepts. Panels follow the region stored in
+    // each slider's FBLN resource, which puts brows and eyelashes with the eyes.
     const PRESETS = [
-      { id: "face", label: "Face", region: "Head", panels: ["head", "jaw", "brow", "ears"] },
-      { id: "eyes", label: "Eyes", region: "Eyes", panels: ["eyes"] },
+      { id: "face", label: "Face", region: "Head", panels: ["head", "jaw", "ears"] },
+      { id: "eyes", label: "Eyes", region: "Eyes", panels: ["eyes", "brow"] },
       { id: "nose", label: "Nose", region: "Nose", panels: ["nose"] },
       { id: "mouth", label: "Mouth", region: "Mouth", panels: ["mouth"] },
     ];
@@ -436,7 +437,11 @@
     const state = {
       preset: "face",
       mods: false, // custom slider mods are "coming later"; the checkbox is disabled
-      values: Object.fromEntries(F2S.SLIDERS.map((s) => [s.id, 0])),
+      values: Object.fromEntries(F2S.SLIDERS.map((s) => [s.id, 0])), // MasterController values
+      weights: {}, // slider id → fitted FACE weight, as in the JSON result
+      multiplier: 1, // MasterController Slider Multiple the fit used
+      fit: null, // the result's fit summary (landmark error before and after)
+      waiting: null, // { title, text } shown in place of the list
       analyzed: false,
       rejected: false, // the last photo failed the checks
       photoUrl: null,
@@ -449,13 +454,21 @@
     $("stagePlumbob").outerHTML = F2S.plumbob();
 
     function visibleSliders() {
-      return F2S.SLIDERS.filter((s) => state.mods || s.source === "EA");
+      return F2S.SLIDERS.filter(
+        (s) => (state.mods || s.source === "EA") && (!s.only || s.only === sim.gender)
+      );
     }
 
     const currentPreset = () => PRESETS.find((p) => p.id === state.preset);
     const presetSliders = (p) => visibleSliders().filter((s) => p.panels.includes(s.panel));
-    // Face Preset Editor stores weights; MasterController shows weight × 256.
-    const amount = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + (Math.abs(v) / 256).toFixed(3);
+    // Face Preset Editor stores weights; MasterController shows weight × 256. Fitted sliders
+    // show the result's own weight (4 decimals), so the page matches `face2sliders fit`.
+    const weightOf = (id) => state.weights[id] ?? Math.abs(state.values[id]) / 256;
+    const amount = (id) => {
+      const v = state.values[id];
+      const digits = id in state.weights ? 4 : 3;
+      return (v > 0 ? "+" : v < 0 ? "−" : "") + weightOf(id).toFixed(digits);
+    };
 
     function renderTabs() {
       $("tabs").innerHTML = PRESETS.map(
@@ -472,24 +485,30 @@
       const moved = items.filter((s) => state.values[s.id] !== 0).length;
       $("panelCount").textContent = state.analyzed ? `${moved} of ${items.length} moved` : "";
       if (!state.analyzed) {
-        $("list").innerHTML = state.rejected
-          ? `<div class="waiting">${F2S.plumbob()}<b>Invalid photo, try again</b>The reasons are shown under your photo.</div>`
-          : `<div class="waiting">${F2S.plumbob()}<b>No values yet</b>Upload your portrait and press “Make my Sim”. Suggested values appear here.</div>`;
+        const w = state.waiting ?? (state.rejected
+          ? { title: "Invalid photo, try again", text: "The reasons are shown under your photo." }
+          : { title: "No values yet", text: "Upload your portrait and press “Make my Sim”. Suggested values appear here." });
+        $("list").innerHTML = `<div class="waiting">${F2S.plumbob()}<b>${w.title}</b>${w.text}</div>`;
         return;
       }
-      $("list").innerHTML = `<p class="sample-note">Sample values: slider fitting isn’t built yet</p>` + items
+      const max = Math.round(256 * state.multiplier);
+      const end = String(state.multiplier);
+      const note = state.fit
+        ? `First version of the fit, not checked in game yet · landmark error ${state.fit.rms_start_mm} → ${state.fit.rms_fit_mm} mm`
+        : "";
+      $("list").innerHTML = (note ? `<p class="sample-note">${note}</p>` : "") + items
         .map((s) => {
           const val = state.values[s.id];
-          const min = s.bidir ? -256 : 0;
+          const min = s.bidir ? -max : 0;
           return `<div class="srow ${val === 0 ? "zero" : ""}">
             ${p.panels.length > 1 ? `<div class="group">${F2S.panelLabel(s.panel)}</div>` : ""}
             <div class="top">
               <span class="name">${s.name}</span>
               ${F2S.sourceBadge(s)}
-              <span class="mc-value ${val < 0 ? "neg" : ""}" id="out-${s.id}" title="Face Preset Editor amount">${amount(val)}</span>
+              <span class="mc-value ${val < 0 ? "neg" : ""}" id="out-${s.id}" title="Face Preset Editor amount (MasterController ${val})">${amount(s.id)}</span>
             </div>
-            <input class="cas-range" type="range" min="${min}" max="256" value="${val}" data-id="${s.id}" aria-label="${s.name}" disabled>
-            <div class="ends"><span>${s.bidir ? "−1" : "0"}</span><span>${s.bidir ? "0" : ""}</span><span>1</span></div>
+            <input class="cas-range" type="range" min="${min}" max="${max}" value="${val}" data-id="${s.id}" aria-label="${s.name}" disabled>
+            <div class="ends"><span>${s.bidir ? "−" + end : "0"}</span><span>${s.bidir ? "0" : ""}</span><span>${end}</span></div>
           </div>`;
         })
         .join("");
@@ -508,8 +527,10 @@
       if (!id) return;
       const val = Number(e.target.value);
       state.values[id] = val;
+      delete state.weights[id]; // moved by hand: the weight follows the slider
       const out = $("out-" + id);
-      out.textContent = amount(val);
+      out.textContent = amount(id);
+      out.title = `Face Preset Editor amount (MasterController ${val})`;
       out.classList.toggle("neg", val < 0);
       e.target.closest(".srow").classList.toggle("zero", val === 0);
     });
@@ -533,11 +554,18 @@
       setStatus("Looking good! Press “Make my Sim”.");
     }
 
+    function clearValues() {
+      F2S.SLIDERS.forEach((s) => (state.values[s.id] = 0));
+      state.weights = {};
+      state.fit = null;
+    }
+
     function clearResult() {
       state.landmarks = null;
       state.analyzed = false;
       state.rejected = false;
-      F2S.SLIDERS.forEach((s) => (state.values[s.id] = 0));
+      state.waiting = null;
+      clearValues();
       drawPoints();
       renderList();
     }
@@ -603,6 +631,10 @@
     ];
 
     const sim = { gender: "female", age: "ya" };
+    // The slider basis name the fit uses, as in `face2sliders fit --age-gender …`.
+    const ageGender = () => `${sim.age === "ya" ? "young_adult" : "adult"}_${sim.gender}`;
+    const simLabel = () =>
+      `${AGES.find((a) => a.id === sim.age).label.toLowerCase()} ${sim.gender}`;
 
     function renderTiles(el, items, key, draw) {
       el.innerHTML = items.map((it) => {
@@ -618,8 +650,17 @@
     function bindTiles(el, items, key, draw) {
       const usable = items.filter((it) => it.enabled !== false);
       const pick = (id, focus) => {
+        const changed = sim[key] !== id;
         sim[key] = id;
         renderTiles(el, items, key, draw);
+        // The fit is per age and gender, so values for the old choice no longer apply.
+        if (changed && (state.analyzed || state.waiting)) {
+          clearValues();
+          state.analyzed = false;
+          state.waiting = { title: "Make your Sim again", text: `Press “Make my Sim” to fit the sliders for a ${simLabel()} Sim.` };
+          setStatus("");
+        }
+        renderList(); // some sliders exist for one gender only
         if (focus) el.querySelector(`[data-id="${id}"]`).focus();
       };
       el.addEventListener("click", (e) => {
@@ -640,7 +681,8 @@
     $("mods").addEventListener("change", (e) => { state.mods = e.target.checked; renderList(); });
 
     // Analysis: the photo goes to the local face2sliders server (`uv run face2sliders serve`),
-    // which checks it and returns the face landmarks. Slider values are still the samples.
+    // which checks it, finds the face landmarks and fits the sliders exactly as
+    // `uv run face2sliders fit <photo> --age-gender <ageGender()>` does.
     const OFFLINE = "Can’t reach the face2sliders app. Start it with “uv run face2sliders serve”.";
 
     function loadingLines() {
@@ -662,7 +704,8 @@
     async function analyzePhoto(file) {
       let res;
       try {
-        res = await fetch("/api/analyze", { method: "POST", body: file });
+        const query = new URLSearchParams({ age_gender: ageGender(), name: file.name });
+        res = await fetch(`/api/analyze?${query}`, { method: "POST", body: file });
       } catch {
         throw new Error(OFFLINE);
       }
@@ -706,33 +749,47 @@
         toast("This photo needs another try");
         return;
       }
-      const pool = visibleSliders();
-      const keep = new Set(pool.map((s) => s.id));
-      F2S.SLIDERS.forEach((s) => (state.values[s.id] = keep.has(s.id) ? s.value : 0));
+      if (!result.result) {
+        state.waiting = { title: "No slider data yet", text: result.result_error };
+        renderList();
+        setStatus(`Found your face (${result.landmarks.length} points), but the sliders can’t be fitted yet.`);
+        return;
+      }
+      // The result lists only the moved sliders, by the same names as F2S.SLIDERS ids.
+      const fitted = result.result.sliders;
+      fitted.forEach((r) => {
+        state.values[r.name] = r.masterController;
+        state.weights[r.name] = r.weight;
+      });
+      state.multiplier = result.result.masterController_multiplier;
+      state.fit = result.result.fit;
       state.analyzed = true;
-      setStatus(`Found your face (${result.landmarks.length} points). Sliders show sample values for now.`);
+      setStatus(`Found your face (${result.landmarks.length} points) and fitted ${fitted.length} sliders.`);
       renderList();
       toast("Your Sim is ready!");
     }
 
     $("reset").addEventListener("click", () => {
       F2S.SLIDERS.forEach((s) => (state.values[s.id] = 0));
+      state.weights = {};
       renderList();
     });
 
-    // Face Preset Editor XML (read by its File › Open). Each moved slider becomes one FaceBlend;
-    // a negative value on a two-way slider goes to the opposite-direction FACE resource.
+    // Face Preset Editor XML (read by its File › Open). Each moved slider becomes one FaceBlend.
+    // A negative value goes to the opposite FACE resource, or stays negative on the only one.
+    // Amounts are the fitted weights, as in `face2sliders fit --fpe-xml`.
     const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
     function presetXML(p) {
       const blends = presetSliders(p).filter((s) => state.values[s.id] !== 0);
       if (!blends.length) return null;
       const rows = blends.map((s) => {
         const v = state.values[s.id];
-        const dir = s.bidir ? (v < 0 ? " Down" : " Up") : "";
+        const part = v < 0 && s.down ? s.down : s.up;
+        const stored = s.down || v > 0 ? weightOf(s.id) : -weightOf(s.id);
         return `  <FaceBlend>
-    <Name>${esc(s.name + dir)}</Name>
-    <Amount>${(Math.abs(v) / 256).toFixed(6)}</Amount>
-    <Instance>0</Instance>
+    <Name>${esc(part.name)}</Name>
+    <Amount>${stored.toFixed(6)}</Amount>
+    <Instance>${part.instance}</Instance>
     <Group>0</Group>
     <Type>${FACE_TYPE}</Type>
   </FaceBlend>`;
@@ -741,7 +798,7 @@
 <FacePreset>
   <Name>face2sliders ${p.label}</Name>
   <Region>${p.region}</Region>
-  <!-- Mock-up output with sample values. Instance 0 is a placeholder until extraction (Goal 1) supplies real FACE resource keys. -->
+  <!-- Amounts come from the first version of the slider fit, not checked in game yet. -->
 ${rows.join("\n")}
 </FacePreset>
 `;
