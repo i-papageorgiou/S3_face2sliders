@@ -5,11 +5,21 @@ body) with the photo's ``FaceDigest`` as JSON. For a usable photo it adds ``resu
 JSON result that ``face2sliders fit <photo> --age-gender …`` writes, or ``result_error`` when
 there is no slider basis for that age and gender. It listens on 127.0.0.1 only, so photos never
 leave the machine.
+
+``POST /api/preset`` (JSON body ``{"name", "region", "blends": [{"amount", "instance"}],
+"thumbnail"}``) answers with a ready face preset ``.package`` for the user to copy into
+``Mods\\Packages``, built by ``export.package`` like ``face2sliders fit --package``. ``instance``
+is a decimal string, since JavaScript numbers can't hold 64-bit IDs. ``thumbnail`` is optional:
+a base64 256 px square PNG, which the package carries at every size the game reads, so CAS shows
+it in place of a rendered face.
 """
 
 from __future__ import annotations
 
+import base64
 import json
+import math
+import re
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -23,6 +33,9 @@ from face2sliders.face_digestion.main import digest
 
 HTML_DIR = Path(__file__).resolve().parents[3] / "html"
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+MAX_PRESET_BYTES = 1024 * 1024  # the blends plus a 256 px thumbnail PNG
+MAX_BLENDS = 256
+PRESET_NAME = re.compile(r"[A-Za-z0-9_ -]{1,80}")  # also the download's file name
 
 
 class StudioHandler(SimpleHTTPRequestHandler):
@@ -38,6 +51,8 @@ class StudioHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         url = urlsplit(self.path)
+        if url.path == "/api/preset":
+            return self._preset()
         if url.path != "/api/analyze":
             return self._json(404, {"error": "Not found"})
         query = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -71,6 +86,48 @@ class StudioHandler(SimpleHTTPRequestHandler):
             self.bases[age_gender] = load_basis(path)
         result, _ = fit_face(face, photo, self.bases[age_gender], self.config)
         return {"result": result, "result_error": None}
+
+    def _preset(self) -> None:
+        from face2sliders.export.fpe_xml import reset_amount
+        from face2sliders.export.package import (
+            FACE_TYPE,
+            REGION_TYPES,
+            preset_package_bytes,
+            thumbnail_pngs,
+        )
+        from face2sliders.slider_basis.dbpf import ResourceKey
+
+        length = int(self.headers.get("Content-Length") or 0)
+        if not 0 < length <= MAX_PRESET_BYTES:
+            return self._json(413, {"error": "The preset is too large."})
+        try:
+            body = json.loads(self.rfile.read(length))
+            name, region, raw = body["name"], body["region"], body["blends"]
+            if not isinstance(name, str) or not PRESET_NAME.fullmatch(name):
+                raise ValueError("bad name")
+            preset_type = REGION_TYPES[region]
+            if not isinstance(raw, list) or not 0 < len(raw) <= MAX_BLENDS:
+                raise ValueError("bad blends")
+            blends = []
+            for b in raw:
+                amount, instance = float(b["amount"]), int(str(b["instance"]))
+                if not math.isfinite(amount) or not 0 <= instance < 2**64:
+                    raise ValueError("bad blend")
+                # The page lists unused parts at 0, which the game would skip.
+                blends.append((reset_amount(amount), ResourceKey(FACE_TYPE, 0, instance)))
+            thumbnails = None
+            if body.get("thumbnail") is not None:
+                png = base64.b64decode(body["thumbnail"], validate=True)
+                thumbnails = thumbnail_pngs(png)
+        except (ValueError, KeyError, TypeError):  # bad base64 is a ValueError too
+            return self._json(400, {"error": "That preset can’t be saved."})
+        payload = preset_package_bytes(name, preset_type, blends, thumbnails)
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Disposition", f'attachment; filename="{name}.package"')
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
 
     def _json(self, status: int, body: dict) -> None:
         payload = json.dumps(body).encode()

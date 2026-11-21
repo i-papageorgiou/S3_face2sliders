@@ -2,7 +2,7 @@
 
 All code lives in the `face2sliders` package. The plan behind each subpackage is in [docs/HANDOFF_sims3_face_to_sliders.md](../docs/HANDOFF_sims3_face_to_sliders.md), and findings so far go in [notes/](../notes/).
 
-> **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/` and the JSON part of `export/` have a first, unvalidated version; `eval/` is an empty placeholder. Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
+> **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/` and the JSON part of `export/` have a first, unvalidated version; `eval/` has a first landmark comparison (`compare.py`: photo vs model vs in-game screenshot). Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
 
 The pipeline has three steps:
 
@@ -40,6 +40,7 @@ The `face2sliders` command:
 - `serve`: run the CAS Studio page with live photo analysis and slider fitting,
 - `convert`: build the EA slider basis at the face landmarks,
 - `fit <photo or .face.json>`: fit slider values to the face and write the JSON result.
+- `calibrate presets | shoot | crop | build`: measure each slider in game (test 3), once per age and gender. `calibrate fit-test` writes presets of one photo fitted several ways (test 4) in the same folder layout, so `shoot` and `crop` work on them; `shoot` then also checks the default shot against the calibration's camera. `shoot` (macOS) saves a game window screenshot at a key press into `data/tests/test3_ss/<age-gender>`, named after the preset under the mouse, which it recognises by the marker on its thumbnail; `build` turns the screenshots into a game basis (`data/basis/<age-gender>.game.npz`).
 
 As each later stage becomes usable, it gets a subcommand here (for example `eval`).
 
@@ -82,8 +83,8 @@ Likely also home to: redundancy detection between sliders (cosine similarity of 
 
 ### `conversion_fit/`
 Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* in the photo already matches landmark *i* on the Sims head; only the coordinate frame differs. Goals 2, 5 and 6, in order:
-- `align.py`: photo landmarks → fit target on the Sims head, either the raw face shape (`--strategy raw`, the default) or the face's difference from MediaPipe's average face added to the Sims head (`--strategy offset`).
-- `fit.py`: bounded elastic-net fit with `scipy.optimize.lsq_linear`, one weight per FACE half, one half per slider, capped at `max_sliders`; optional `--holdout` for the overfitting check.
+- `align.py`: photo landmarks → fit target on the Sims head, either the raw face shape (`--strategy raw`, the default) or the face's difference from MediaPipe's average face added to the Sims head (`--strategy offset`). With a game basis (no depth) the raw shape is lined up in 2D.
+- `fit.py`: bounded elastic-net fit, one weight per FACE half, one half per slider. Every slider takes part, with no cap, so the fit gets as close as the sliders allow; the penalty keeps a slider at 0 when it barely helps. Optional `--holdout` for the overfitting check. Depth counts for less (`--depth-weight`, 0.3; 0 with a game basis), the outline, eyes, brows, nose and lips weigh the same (`--balance`, on), and with a game basis halves whose measured effect is within the screenshot noise are left out (`--min-effect`, 0.3 mm). Pass the game basis with `--basis data/basis/<age-gender>.game.npz`.
 - `mapping.py`: weight ↔ MasterController value (`round(256 × weight)`, signed by direction) and region flags → CAS panel.
 - `pipeline.py`: the three steps above for one face. `face2sliders fit` and the CAS Studio server both call it; the package's `__init__.py` holds their shared default settings.
 
@@ -103,14 +104,16 @@ Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* i
 The result is the list the user sees: slider name, source, CAS panel and value, which they type into CAS by hand.
 
 ### `export/`
-Writes the result to disk. It never writes game files.
+Writes the result to the output paths it is given. It never writes into the game or Mods folders.
 - **JSON** (always, `result.py`): the ranked slider list, plus each slider's FACE resource key and raw weight. The schema is under "Output file" in the [handoff](../docs/HANDOFF_sims3_face_to_sliders.md).
-- **Face Preset Editor XML** (with `--fpe-xml <file>`, `fpe_xml.py`): one `Head` preset holding every slider. The user loads it into [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, which turns it into a face preset to install and pick in CAS's Head & Ears panel. The format is in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
+- **Preset package** (with `--package <file>`, `package.py`): a ready `.package` holding one `Head` preset (CBLN) with every slider, plus every other face part at 0 so the result doesn't depend on the face it is applied to. The user copies it into `Mods\Packages`, and it appears at the end of CAS's Head & Ears row. The preset is named `f2s_<photo name>`, and the name sets its in-game ID, so a later run on the same photo replaces the earlier preset. Packages saved from CAS Studio are named instead after a required name the user types (`f2s_<name>`, up to 30 characters) and carry a thumbnail showing that name on a chosen color, at the three sizes CAS reads, since the game shows no preset names.
+- **Face Preset Editor XML** (with `--fpe-xml <file>`, `fpe_xml.py`): the same preset for [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, to check or tweak before converting it. Both formats are in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
 
 ## Checking the result
 
 ### `eval/`
 Tools to judge whether the output is any good:
+- **in-game calibration** (`calibrate.py`, built): one preset per slider half, screenshots of each applied in CAS, and the measured effects as a game basis. Female and male Sims are calibrated separately and compared, since their heads and slider effects differ,
 - a **preview renderer** for the fitted Sims head, so results can be checked without the game,
 - **round-trip tests**: screenshot Sims with known slider values, run the pipeline, compare recovered vs. true values,
 - **identity similarity** (for example ArcFace embeddings) between photo and render, as a rough automatic score.

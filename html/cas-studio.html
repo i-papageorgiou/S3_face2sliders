@@ -276,10 +276,37 @@
     .srow .name { flex: 1; font-weight: 800; }
     .srow .group { font-size: 0.7rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
     .srow .ends { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--muted); font-weight: 700; }
-    .cas-foot { display: flex; gap: 8px; align-items: center; padding: 12px 14px; border-top: 1px solid var(--line); flex-wrap: wrap; }
-    .cas-foot .spacer { flex: 1; }
-    .done.orb { width: 54px; height: 54px; }
-    .done.orb svg { width: 28px; height: 28px; }
+    .cas-foot { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-top: 1px solid var(--line); }
+    .foot-row { display: flex; align-items: center; gap: 8px; }
+    .foot-row .spacer { flex: 1; }
+
+    /* Thumbnail the preset shows in CAS: a color and a short text */
+    .thumb { display: flex; align-items: center; gap: 12px; }
+    .thumb canvas { flex: none; width: 64px; height: 64px; border-radius: 10px; box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--blue-dark), 0 3px 8px rgba(16, 48, 92, 0.3); }
+    .thumb-opts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+    .thumb-opts .group { font-size: 0.7rem; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+    .swatch {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      cursor: pointer;
+      background: var(--c);
+      box-shadow: 0 0 0 1px rgba(11, 66, 127, 0.45), 0 1px 3px rgba(16, 48, 92, 0.3);
+      transition: transform 0.12s;
+    }
+    .swatch:hover { transform: scale(1.08); }
+    .swatch[aria-checked="true"] { transform: scale(1.12); box-shadow: 0 0 0 3px var(--blue-dark), 0 2px 5px rgba(16, 48, 92, 0.35); }
+    .swatch:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+    .thumb-text { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 12px; border: 2px solid var(--line); border-radius: 999px; background: #fff; }
+    .thumb-text:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--amber); }
+    .thumb-text:has(input[aria-invalid="true"]) { border-color: var(--red); }
+    .thumb-text input { flex: 1; min-width: 0; padding: 2px 0; border: 0; outline: 0; background: none; font: inherit; font-size: 0.88rem; font-weight: 700; color: var(--ink); }
+    .thumb-text input::placeholder { color: #8aa4bd; }
+    .thumb-text output { flex: none; padding: 0 6px; font-size: 0.72rem; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .thumb-text output.full { color: #9b3b0e; }
 
     .toast {
       position: fixed;
@@ -322,7 +349,7 @@
     <span id="logo"></span>
     <div>
       <h1>Create a Sim from a Photo</h1>
-      <p>Face shape only. Saves face presets for LazyDuchess’ Face Preset Editor.</p>
+      <p>Face shape only. Saves ready face presets for your Mods folder.</p>
     </div>
   </header>
 
@@ -347,9 +374,9 @@
         <div class="panel-head">How it works</div>
         <ol class="howto">
           <li><span>Upload your portrait and press “Make my Sim”.</span></li>
-          <li><span>Check the Face, Eyes, Nose and Mouth presets, then save them.</span></li>
-          <li><span>Open each <code>.xml</code> in <a href="https://github.com/LazyDuchess/FacePresetEditor">Face Preset Editor</a> with File › Open.</span></li>
-          <li><span>Export it as a <code>.compblend</code>, add it to a package, and pick the preset in CAS.</span></li>
+          <li><span>Name your preset and pick a thumbnail color, then press “Save this preset”. One <code>.package</code> holds the whole face, from every tab.</span></li>
+          <li><span>Copy it into <code>Documents\Electronic Arts\The Sims 3\Mods\Packages</code>.</span></li>
+          <li><span>In CAS, on a fresh Sim, open Head &amp; Ears and pick your thumbnail at the end of the row.</span></li>
         </ol>
       </div>
     </section>
@@ -400,13 +427,24 @@
       <div class="cas-title"><h2 id="panelName">Face preset</h2><span id="panelCount"></span></div>
       <div class="slider-list" id="list" role="tabpanel"></div>
       <div class="cas-foot">
-        <!-- Sliders are read-only for now, so Reset stays hidden. -->
-        <button class="btn ghost small" id="reset" hidden>Reset</button>
-        <button class="btn small" id="saveOne">Save this preset</button>
-        <span class="spacer"></span>
-        <button class="orb done active" id="saveAll" title="Done: save all presets" aria-label="Done: save all presets">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
-        </button>
+        <!-- The game shows no preset names, so this picture is how the preset is found in CAS. -->
+        <div class="thumb">
+          <canvas id="thumbPreview" width="256" height="256" role="img" aria-label="Thumbnail preview"></canvas>
+          <div class="thumb-opts">
+            <span class="group" id="thumbLabel">Name &amp; thumbnail in CAS</span>
+            <div class="swatches" id="swatches" role="radiogroup" aria-labelledby="thumbLabel"></div>
+            <label class="thumb-text">
+              <input type="text" id="thumbText" maxlength="30" autocomplete="off" required placeholder="Name your preset" aria-label="Preset name, shown on the thumbnail, up to 30 characters" title="Shown on the thumbnail and used for the file name: f2s_<name>.package">
+              <output id="thumbCount" aria-live="polite">0/30</output>
+            </label>
+          </div>
+        </div>
+        <div class="foot-row">
+          <!-- Sliders are read-only for now, so Reset stays hidden. -->
+          <button class="btn ghost small" id="reset" hidden>Reset</button>
+          <span class="spacer"></span>
+          <button class="btn small" id="saveOne" title="Download the whole face (all tabs) as one .package for Mods\Packages">Save this preset</button>
+        </div>
       </div>
     </section>
   </main>
@@ -423,16 +461,15 @@
       mouth: '<path d="M3 12c3-3 6-3 9-1 3-2 6-2 9 1-3 4-15 4-18 0z"/>',
     };
 
-    // Face Preset Editor presets cover one region each (CBLN preset type). The XML "Region"
-    // values are the ones the editor's XML reader accepts. Panels follow the region stored in
-    // each slider's FBLN resource, which puts brows and eyelashes with the eyes.
+    // Tabs group the sliders by CAS area for viewing; the saved preset holds all of them.
+    // Panels follow the region stored in each slider's FBLN resource, which puts brows and
+    // eyelashes with the eyes.
     const PRESETS = [
-      { id: "face", label: "Face", region: "Head", panels: ["head", "jaw", "ears"] },
-      { id: "eyes", label: "Eyes", region: "Eyes", panels: ["eyes", "brow"] },
-      { id: "nose", label: "Nose", region: "Nose", panels: ["nose"] },
-      { id: "mouth", label: "Mouth", region: "Mouth", panels: ["mouth"] },
+      { id: "face", label: "Face", panels: ["head", "jaw", "ears"] },
+      { id: "eyes", label: "Eyes", panels: ["eyes", "brow"] },
+      { id: "nose", label: "Nose", panels: ["nose"] },
+      { id: "mouth", label: "Mouth", panels: ["mouth"] },
     ];
-    const FACE_TYPE = 0x0358b08a;
 
     const state = {
       preset: "face",
@@ -461,7 +498,7 @@
 
     const currentPreset = () => PRESETS.find((p) => p.id === state.preset);
     const presetSliders = (p) => visibleSliders().filter((s) => p.panels.includes(s.panel));
-    // Face Preset Editor stores weights; MasterController shows weight × 256. Fitted sliders
+    // Presets store weights; MasterController shows weight × 256. Fitted sliders
     // show the result's own weight (4 decimals), so the page matches `face2sliders fit`.
     const weightOf = (id) => state.weights[id] ?? Math.abs(state.values[id]) / 256;
     const amount = (id) => {
@@ -505,7 +542,7 @@
             <div class="top">
               <span class="name">${s.name}</span>
               ${F2S.sourceBadge(s)}
-              <span class="mc-value ${val < 0 ? "neg" : ""}" id="out-${s.id}" title="Face Preset Editor amount (MasterController ${val})">${amount(s.id)}</span>
+              <span class="mc-value ${val < 0 ? "neg" : ""}" id="out-${s.id}" title="Preset amount (MasterController ${val})">${amount(s.id)}</span>
             </div>
             <input class="cas-range" type="range" min="${min}" max="${max}" value="${val}" data-id="${s.id}" aria-label="${s.name}" disabled>
             <div class="ends"><span>${s.bidir ? "−" + end : "0"}</span><span>${s.bidir ? "0" : ""}</span><span>${end}</span></div>
@@ -530,7 +567,7 @@
       delete state.weights[id]; // moved by hand: the weight follows the slider
       const out = $("out-" + id);
       out.textContent = amount(id);
-      out.title = `Face Preset Editor amount (MasterController ${val})`;
+      out.title = `Preset amount (MasterController ${val})`;
       out.classList.toggle("neg", val < 0);
       e.target.closest(".srow").classList.toggle("zero", val === 0);
     });
@@ -654,12 +691,7 @@
         sim[key] = id;
         renderTiles(el, items, key, draw);
         // The fit is per age and gender, so values for the old choice no longer apply.
-        if (changed && (state.analyzed || state.waiting)) {
-          clearValues();
-          state.analyzed = false;
-          state.waiting = { title: "Make your Sim again", text: `Press “Make my Sim” to fit the sliders for a ${simLabel()} Sim.` };
-          setStatus("");
-        }
+        if (changed) staleFit(`Press “Make my Sim” to fit the sliders for a ${simLabel()} Sim.`);
         renderList(); // some sliders exist for one gender only
         if (focus) el.querySelector(`[data-id="${id}"]`).focus();
       };
@@ -676,8 +708,18 @@
       });
       renderTiles(el, items, key, draw);
     }
+    // A setting the fit depends on changed: drop the old values until the Sim is made again.
+    function staleFit(text) {
+      if (!state.analyzed && !state.waiting) return;
+      clearValues();
+      state.analyzed = false;
+      state.waiting = { title: "Make your Sim again", text };
+      setStatus("");
+    }
+
     bindTiles($("genderTiles"), GENDERS, "gender", drawIcon);
     bindTiles($("ageTiles"), AGES, "age", drawIcon);
+
     $("mods").addEventListener("change", (e) => { state.mods = e.target.checked; renderList(); });
 
     // Analysis: the photo goes to the local face2sliders server (`uv run face2sliders serve`),
@@ -775,64 +817,200 @@
       renderList();
     });
 
-    // Face Preset Editor XML (read by its File › Open). Each moved slider becomes one FaceBlend.
-    // A negative value goes to the opposite FACE resource, or stays negative on the only one.
-    // Amounts are the fitted weights, as in `face2sliders fit --fpe-xml`.
-    const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-    function presetXML(p) {
-      const blends = presetSliders(p).filter((s) => state.values[s.id] !== 0);
-      if (!blends.length) return null;
-      const rows = blends.map((s) => {
-        const v = state.values[s.id];
-        const part = v < 0 && s.down ? s.down : s.up;
-        const stored = s.down || v > 0 ? weightOf(s.id) : -weightOf(s.id);
-        return `  <FaceBlend>
-    <Name>${esc(part.name)}</Name>
-    <Amount>${stored.toFixed(6)}</Amount>
-    <Instance>${part.instance}</Instance>
-    <Group>0</Group>
-    <Type>${FACE_TYPE}</Type>
-  </FaceBlend>`;
-      });
-      return `<?xml version="1.0" encoding="utf-8"?>
-<FacePreset>
-  <Name>face2sliders ${p.label}</Name>
-  <Region>${p.region}</Region>
-  <!-- Amounts come from the first version of the slider fit, not checked in game yet. -->
-${rows.join("\n")}
-</FacePreset>
-`;
+    // One package with one Head preset holding every moved slider from all tabs, exactly like
+    // `face2sliders fit --package`: the game applies every slider in a preset whatever its
+    // region, so one click in Head & Ears sets the whole face. Each slider becomes one
+    // (amount, FACE instance) pair. A negative value goes to the opposite FACE resource, or stays
+    // negative on the only one. Instances stay strings: they are 64-bit.
+    // Every face part goes in, unmoved ones at 0: the game sets each part a preset lists and
+    // leaves the rest of the face as it was, so a preset of only the moved sliders would depend
+    // on the face it is applied to.
+    function presetBlends() {
+      return visibleSliders()
+        .filter((s) => s.up)
+        .flatMap((s) => {
+          const v = state.values[s.id];
+          const active = v < 0 && s.down ? s.down : s.up;
+          return [s.up, s.down].filter(Boolean).map((part) => {
+            if (!v || part !== active) return { amount: 0, instance: part.instance };
+            const amount = s.down || v > 0 ? weightOf(s.id) : -weightOf(s.id);
+            return { amount, instance: part.instance };
+          });
+        });
     }
 
-    function download(p) {
-      const xml = presetXML(p);
-      if (!xml) return false;
+    // The preset is named after the name the user typed (also the thumbnail text): f2s_<name>.
+    // The name sets the preset's ID in the game, so saving again under the same name replaces
+    // the earlier preset. Accents are dropped and other characters become "_", since the name is
+    // also the file name and the app accepts only A–Z, 0–9, "_" and "-". Empty if nothing is left.
+    function presetName() {
+      const stem = state.thumb.text
+        .normalize("NFKD")
+        .replace(/[̀-ͯ]/g, "")
+        .replace(/[^A-Za-z0-9_-]+/g, "_")
+        .replace(/^_+|_+$/g, "");
+      return stem ? `f2s_${stem}` : "";
+    }
+
+    function nameProblem(text) {
+      $("thumbText").setAttribute("aria-invalid", "true");
+      $("thumbText").focus();
+      toast(text, 4000);
+    }
+
+    // The 256 px thumbnail as base64 PNG, without the data: URL prefix.
+    const thumbnailPng = () => $("thumbPreview").toDataURL("image/png").split(",")[1];
+
+    // The local face2sliders app builds the .package (export/package.py), the same writer as
+    // `face2sliders fit --package`, and the browser downloads it.
+    async function savePackage() {
+      const blends = presetBlends();
+      if (!blends.some((b) => b.amount !== 0)) return toast(state.analyzed ? "No sliders moved" : "Make your Sim first");
+      if (!state.thumb.text.trim()) return nameProblem("Give your preset a name first");
+      const name = presetName();
+      if (!name) return nameProblem("Use at least one letter A–Z or number in the name");
+      let res;
+      try {
+        res = await fetch("/api/preset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, region: "Head", blends, thumbnail: thumbnailPng() }),
+        });
+      } catch {
+        return toast("Can’t reach the face2sliders app", 5000);
+      }
+      if (res.status === 404) {
+        // An app started before preset saving existed: the page is newer than the server.
+        return toast("Restart the face2sliders app to save presets", 5000);
+      }
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        return toast(body?.error ?? "That preset can’t be saved", 5000);
+      }
       const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([xml], { type: "application/xml" }));
-      a.download = `face2sliders-${p.id}.xml`;
+      a.href = URL.createObjectURL(await res.blob());
+      a.download = `${name}.package`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      return true;
+      toast(`Saved ${name}.package`);
     }
 
-    $("saveOne").addEventListener("click", () => {
-      const p = currentPreset();
-      toast(download(p) ? `Saved the ${p.label} preset` : `No ${p.label} sliders moved yet`);
+    $("saveOne").addEventListener("click", savePackage);
+
+    // Thumbnail: the game shows a PNG in the preset's .package in place of a rendered face, and
+    // shows no preset names, so a color and a short text tell the user's presets apart. The
+    // preview canvas is the 256 px picture that gets saved; the app makes the smaller sizes.
+    const THUMB_COLORS = [
+      { color: "#1a6cc0", label: "Blue" },
+      { color: "#2e9a1c", label: "Green" },
+      { color: "#c8382f", label: "Red" },
+      { color: "#d9741a", label: "Orange" },
+      { color: "#7a3fc0", label: "Purple" },
+      { color: "#0a2a55", label: "Navy" },
+    ];
+    const THUMB_TEXT_MAX = 30;
+    state.thumb = { color: THUMB_COLORS[0].color, text: "" };
+
+    // Greedy word wrap; a word wider than the line is broken between characters.
+    function wrapText(ctx, text, width) {
+      const lines = [];
+      let line = "";
+      for (const word of text.split(/\s+/).filter(Boolean)) {
+        const joined = line ? `${line} ${word}` : word;
+        if (ctx.measureText(joined).width <= width) { line = joined; continue; }
+        if (line) lines.push(line);
+        line = "";
+        for (const ch of word) {
+          if (line && ctx.measureText(line + ch).width > width) { lines.push(line); line = ""; }
+          line += ch;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function drawThumb() {
+      const canvas = $("thumbPreview");
+      const ctx = canvas.getContext("2d");
+      const size = canvas.width;
+      ctx.fillStyle = state.thumb.color;
+      ctx.fillRect(0, 0, size, size);
+      const gloss = ctx.createLinearGradient(0, 0, 0, size);
+      gloss.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+      gloss.addColorStop(0.55, "rgba(255, 255, 255, 0)");
+      ctx.fillStyle = gloss;
+      ctx.fillRect(0, 0, size, size);
+
+      const text = state.thumb.text.trim();
+      if (!text) return;
+      const pad = size * 0.08;
+      const room = size - 2 * pad;
+      // The largest font size at which the wrapped text fits the square.
+      let px = 96, lines;
+      for (; px > 16; px -= 2) {
+        ctx.font = `900 ${px}px Nunito, "Segoe UI", system-ui, sans-serif`;
+        lines = wrapText(ctx, text, room);
+        if (lines.length * px * 1.08 <= room) break;
+      }
+      const lineHeight = px * 1.08;
+      ctx.fillStyle = "#fff";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.4)";
+      ctx.shadowBlur = size * 0.02;
+      ctx.shadowOffsetY = size * 0.01;
+      lines.forEach((l, i) => ctx.fillText(l, size / 2, size / 2 + (i - (lines.length - 1) / 2) * lineHeight));
+      ctx.shadowColor = "transparent";
+    }
+
+    function renderSwatches() {
+      $("swatches").innerHTML = THUMB_COLORS.map((c) => {
+        const on = c.color === state.thumb.color;
+        return `<button class="swatch" role="radio" style="--c: ${c.color}" data-color="${c.color}"
+          aria-checked="${on}" tabindex="${on ? 0 : -1}" aria-label="${c.label}" title="${c.label}"></button>`;
+      }).join("");
+    }
+
+    function pickColor(color, focus) {
+      state.thumb.color = color;
+      renderSwatches();
+      drawThumb();
+      if (focus) $("swatches").querySelector(`[data-color="${color}"]`).focus();
+    }
+    $("swatches").addEventListener("click", (e) => {
+      const b = e.target.closest(".swatch");
+      if (b) pickColor(b.dataset.color);
+    });
+    $("swatches").addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const i = THUMB_COLORS.findIndex((c) => c.color === state.thumb.color);
+      pickColor(THUMB_COLORS[(i + step + THUMB_COLORS.length) % THUMB_COLORS.length].color, true);
     });
 
-    $("saveAll").addEventListener("click", () => {
-      const ready = PRESETS.filter((p) => presetXML(p));
-      if (!ready.length) return toast("Make your Sim first");
-      ready.forEach((p, i) => setTimeout(() => download(p), i * 300));
-      toast(`Saving ${ready.length} presets`);
+    $("thumbText").addEventListener("input", (e) => {
+      const chars = [...e.target.value];
+      if (chars.length > THUMB_TEXT_MAX) e.target.value = chars.slice(0, THUMB_TEXT_MAX).join("");
+      state.thumb.text = e.target.value;
+      e.target.removeAttribute("aria-invalid");
+      const n = [...state.thumb.text].length;
+      $("thumbCount").textContent = `${n}/${THUMB_TEXT_MAX}`;
+      $("thumbCount").classList.toggle("full", n >= THUMB_TEXT_MAX);
+      drawThumb();
     });
+
+    renderSwatches();
+    drawThumb();
+    // The canvas draws with Nunito only once the web font has loaded.
+    document.fonts?.load('900 48px "Nunito"').then(drawThumb, () => {});
 
     let toastTimer;
-    function toast(msg) {
+    function toast(msg, ms = 1800) {
       $("toast").textContent = msg;
       $("toast").classList.add("on");
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => $("toast").classList.remove("on"), 1800);
+      toastTimer = setTimeout(() => $("toast").classList.remove("on"), ms);
     }
 
     renderTabs();

@@ -20,7 +20,7 @@ The program works on face **shape** only. It recommends values; it does not appl
   - the CAS panel where the slider appears,
   - the target value on the NRaas MasterController numeric scale.
 - The list is saved as a JSON file (see "Output file" below).
-- Optionally, the same result is also written as input files for **Face Preset Editor**, which turns them into a face preset the user can pick in CAS (see "Face Preset Editor export" below). This saves the user from moving every slider by hand.
+- Optionally, the same result is also written as a ready face preset (`.package`) the user copies into Mods and picks in CAS, or as input files for **Face Preset Editor** (see "Preset export" below). This saves the user from moving every slider by hand.
 - Support for EA sliders **and** custom slider mods installed in the user's Mods folder.
 - Respect for the user's MasterController slider-range multiplier.
 
@@ -47,6 +47,7 @@ Names can be missing or duplicated across mods, so the FACE key is what ties an 
       "panel": "Nose",
       "masterController": -96,
       "weight": 0.375,
+      "fixed": false,
       "face_key": { "type": "0x0358B08A", "group": "0x00000000", "instance": "0x..." }
     }
   ]
@@ -58,33 +59,40 @@ Names can be missing or duplicated across mods, so the FACE key is what ties an 
 | `format_version` | Schema version. Increase it when fields change. |
 | `photo`, `age_gender` | What the fit was run on. |
 | `masterController_multiplier` | The user's MasterController range multiplier at fit time. Every `masterController` value in the file assumes it. |
-| `sliders` | Non-zero sliders only, sorted by impact, at most the configured slider cap. |
+| `sliders` | Non-zero sliders only, sorted by impact. |
 | `rank` | 1 = largest effect on the face. |
 | `name`, `source`, `panel` | As shown in CAS. `source` is `"EA"` or the mod's package name. |
 | `masterController` | The signed integer to type into CAS. |
 | `weight` | The raw FACE weight from the fit. |
+| `fixed` | `true` for a slider set to a default rather than fitted, listed last. Eyelash Thickness is always −102 (30% of the bar from the thin end): it isn't face shape, and the fit used to push it to the maximum. See `FIXED_SLIDERS` in `conversion_fit/mapping.py`. |
 | `face_key` | Type, group and instance of the FACE resource that carries `weight`. For a bidirectional slider this is the resource for the active direction. |
 
-The JSON is printed to stdout, or saved with `--out <file>`. Each entry is a (weight, FACE key) pair, the same layout a CBLN preset uses, so the Face Preset Editor export below is built from the same data.
+The JSON is printed to stdout, or saved with `--out <file>`. Each entry is a (weight, FACE key) pair, the same layout a CBLN preset uses, so the preset export below is built from the same data.
 
 The schema is a draft. Goal 2 settles how `masterController` and `weight` relate, and Goals 1 and 3 settle how `name`, `source` and `panel` are obtained.
 
-### Face Preset Editor export
+### Preset export
 
-[Face Preset Editor](sims3_face-preset-program/) (LazyDuchess, Mod The Sims; source in [reference_repos/LazyDuchess_FacePresetEditor/](reference_repos/LazyDuchess_FacePresetEditor/)) is a Windows tool that builds Sims 3 face presets from slider values. It reads a simple XML format: the same one its companion in-game mod, [ld_PresetMaker.package](sims3_face-preset-program/Mod/ld_PresetMaker.package), exports from a Sim in CAS. face2sliders writes that XML. Face Preset Editor then makes the preset, so face2sliders itself still never writes a game file.
+The result can become a face preset the user picks in CAS. It is always one `Head` preset that contains every slider in the result, including eye, nose and mouth sliders. The game applies every slider in a preset regardless of region, so one preset is enough.
 
-The flow, with steps 2–4 done by the user on the Windows PC:
+**Direct (default).** `face2sliders fit <photo> --package <file.package>` writes a ready `.package` holding that preset (a CBLN resource). The user then:
 
-1. `face2sliders fit <photo> --fpe-xml <file>` writes one XML file: a `Head` preset that contains every slider in the result, including eye, nose and mouth sliders. The game applies every slider in a preset regardless of region, so one preset is enough. The in-game export mod's `force` mode does the same.
-2. In Face Preset Editor, **File → Batch Convert XMLs** turns the file into a `.compblend` preset. Answering "yes" to the s3pe question gives it an s3pe-ready file name.
-3. The user imports the `.compblend` into a `.package` with s3pe and puts it in the Mods folder, as described in the [Face Preset Editor guide](https://modthesims.info/d/664206).
-4. In CAS, the user picks the new preset in the **Head & Ears** panel, ideally on a fresh Sim. Applying a preset resets the other sliders in the regions it touches, but leaves the rest alone, so leftover edits elsewhere would remain. As an alternative to step 2, the XML can be opened in Face Preset Editor (**File → Open**) to check or tweak the values first.
+1. copies the file into `Mods\Packages` on the Windows PC. face2sliders never writes into the game or Mods folders itself.
+2. In CAS, picks the new preset at the end of the **Head & Ears** row, ideally on a fresh Sim. Custom presets always sort after EA's (section 5 of the formats doc). Applying a preset resets the other sliders in the regions it touches, but leaves the rest alone, so leftover edits elsewhere would remain.
 
-The XML layout, the rules for writing it, and how CAS applies a preset (read from the game's decompiled scripts) are in [sims3_slider_formats.md](sims3_slider_formats.md), section 5. Goal 8 covers building and verifying this export.
+The preset's name sets its resource ID (FNV64 of the name), so every preset needs a distinct name. A duplicate silently replaces the other preset.
+
+**Through Face Preset Editor (alternative).** [Face Preset Editor](sims3_face-preset-program/) (LazyDuchess, Mod The Sims; source in [reference_repos/LazyDuchess_FacePresetEditor/](reference_repos/LazyDuchess_FacePresetEditor/)) is a Windows tool that builds Sims 3 face presets from slider values. It reads a simple XML format: the same one its companion in-game mod, [ld_PresetMaker.package](sims3_face-preset-program/Mod/ld_PresetMaker.package), exports from a Sim in CAS. This route is useful to check or tweak values by hand first.
+
+1. `face2sliders fit <photo> --fpe-xml <file>` writes the XML.
+2. In Face Preset Editor, **Tools → Batch Convert XMLs** turns the file into a `.compblend` preset. Answering "yes" to the s3pe question gives it an s3pe-ready file name. Alternatively, **File → Open** the XML to check or tweak the values, then **File → Export**.
+3. The user imports the `.compblend` into a `.package` with s3pe and puts it in `Mods\Packages`, as described in the [Face Preset Editor guide](https://modthesims.info/d/664206).
+
+The CBLN and XML layouts, the rules for writing them, and how CAS lists and applies a preset (read from the game's decompiled scripts) are in [sims3_slider_formats.md](sims3_slider_formats.md), section 5. Goal 8 covers building and verifying this export.
 
 ### Out of scope
 
-- Writing anything into game files, saves, or Sim files. face2sliders writes only its JSON and the Face Preset Editor XML. Turning those into a preset and installing it is done by the user with Face Preset Editor and s3pe.
+- Writing anything into the game install, Mods folder, saves, or Sim files. face2sliders writes only to the output paths it is given: its JSON, and optionally a preset `.package` or Face Preset Editor XML. Installing the preset (copying it into `Mods\Packages`) is done by the user.
 - Hair, skin tone, eye color, brows, makeup. The user handles these manually.
 - Body shape.
 - A polished UI. A CLI is fine through the feasibility phase.
@@ -242,7 +250,7 @@ Tasks:
   - `cvxpy`,
   - a custom solver.
 - **Bidirectional sliders.** Model each direction as a separate non-negative weight and constrain the two from both being active. Either enforce it directly or resolve the pair after fitting.
-- **Slider cap.** Add a cap on the number of non-zero sliders reported (e.g. 25), configurable by the user.
+- **Slider cap.** ~~Add a cap on the number of non-zero sliders reported (e.g. 25), configurable by the user.~~ Dropped (2026-11-17): the fit always uses every slider that helps, for the closest face. In `data/tests/test2` the error stopped falling at 40 sliders and an uncapped fit settled on 49 by itself.
 - **Stylization normalization.** Try at least two strategies:
   - (a) fit raw geometry,
   - (b) fit the difference from an average human face, applied on top of the average Sim face.
@@ -277,19 +285,19 @@ Deliverable: an evaluation script, round-trip test results, and an initial liken
 
 **Feasibility risk:** HIGH. This is where the project succeeds or fails.
 
-### Goal 8: Face Preset Editor export
+### Goal 8: Preset export
 
-**Question:** Can a fit result become a working in-game preset through Face Preset Editor?
+**Question:** Can a fit result become a working in-game preset, written directly as a `.package` or through Face Preset Editor?
 
 Tasks:
 
-- Write the export: JSON result → one `Head` preset XML holding every slider, following [sims3_slider_formats.md](sims3_slider_formats.md) section 5.
+- Write the export: JSON result → one `Head` preset holding every slider, as a ready `.package` and as Face Preset Editor XML, following [sims3_slider_formats.md](sims3_slider_formats.md) section 5.
 - **Format check.** Open a generated XML in Face Preset Editor and confirm that every slider, amount and the region load correctly. Compare against an XML exported by `ld_PresetMaker.package` from a real Sim.
-- **In-game check.** Convert the file to `.compblend`, install it, apply the preset to a default Sim in CAS, and confirm that the MasterController values match the JSON. Use a result with sliders from every region, bidirectional sliders in both directions, and NoseNostrilScale. This confirms in-game what the decompiled code already shows (one preset applies all its sliders).
+- **In-game check.** Install the `.package` (or convert the XML to `.compblend` and pack it), apply the preset to a default Sim in CAS, and confirm that the MasterController values match the JSON. Use a result with sliders from every region, bidirectional sliders in both directions, and NoseNostrilScale. This confirms in-game what the decompiled code already shows (one preset applies all its sliders).
 - **Custom slider groups.** Each slider is looked up with the preset's group, not its own. Check the FACE group IDs of common slider mods (Goal 3). If any are non-zero, either write that group as the preset's group or warn that those sliders must be set by hand.
-- **Preset names.** s3pe-ready names hash the preset name, so names must be unique per photo (e.g. `f2s_<photo>`), or presets overwrite each other.
+- **Preset names.** The preset's resource ID is FNV64 of its name, so names must be unique per photo (e.g. `f2s_<photo>`), or presets overwrite each other.
 
-Deliverable: a `--fpe-xml` option on the fit CLI, and a note confirming the in-game check.
+Deliverable: `--package` and `--fpe-xml` options on the fit CLI, and a note confirming the in-game check.
 
 **Feasibility risk:** LOW. The format is small and already handled by an existing tool. How CAS displays and applies presets was confirmed from the game's code (see the Goal 8 note). The remaining unknown is custom sliders with a non-zero group.
 

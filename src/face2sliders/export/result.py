@@ -5,21 +5,26 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import numpy as np
-
 from face2sliders.conversion_fit.fit import FitResult
-from face2sliders.conversion_fit.mapping import panel, to_mastercontroller
+from face2sliders.conversion_fit.mapping import FIXED_SLIDERS, panel, to_mastercontroller
 from face2sliders.slider_basis.landmark_basis import SliderBasis
 
 FORMAT_VERSION = 1
 
 
 def result_dict(
-    result: FitResult, basis: SliderBasis, photo: str, multiplier: float, strategy: str
+    result: FitResult,
+    basis: SliderBasis,
+    photo: str,
+    multiplier: float,
+    strategy: str,
+    settings: dict | None = None,
 ) -> dict:
-    """Non-zero sliders, largest effect first. Halves that round to 0 in CAS are left out."""
+    """Non-zero sliders, largest effect first, then the fixed ones (``FIXED_SLIDERS``, not
+    fitted). Halves that round to 0 in CAS are left out."""
     sliders = []
-    for i in np.argsort(-result.impact):
+    fixed = [s in FIXED_SLIDERS for s in basis.sliders]
+    for i in sorted(range(len(basis.sliders)), key=lambda i: (fixed[i], -result.impact[i])):
         value = to_mastercontroller(result.weights[i], basis.directions[i])
         if value == 0:
             continue
@@ -32,6 +37,7 @@ def result_dict(
                 "panel": panel(basis.regions[i]),
                 "masterController": value,
                 "weight": round(float(result.weights[i]), 4),
+                "fixed": fixed[i],  # a set default, not fitted to the photo
                 "face_key": {
                     "type": f"0x{key.type:08X}",
                     "group": f"0x{key.group:08X}",
@@ -52,6 +58,14 @@ def result_dict(
         # Draft addition: how well the fit matched the photo, as RMS landmark error.
         "fit": {
             "strategy": strategy,
+            # "game": slider effects measured in game (`face2sliders calibrate`), 2D
+            "basis": "game" if basis.flat else "mesh",
+            **(settings or {}),
+            # Halves left out: their effect is within the measurement noise (`min_effect_mm`).
+            "below_noise": [
+                f"{basis.sliders[i]} {'+' if basis.directions[i] > 0 else '-'}"
+                for i in result.below_noise
+            ],
             "rms_start_mm": mm(result.rms_start),
             "rms_fit_mm": mm(result.rms_fit),
             "rms_holdout_mm": mm(result.rms_holdout),

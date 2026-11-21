@@ -138,7 +138,11 @@ Source: [CBLNFile.cs](reference_repos/LazyDuchess_FacePresetEditor/FacePresetEdi
 | *For each slider:* amount | float32 | Stored weight. Same scale as in section 7. |
 | *For each slider:* FACE key | 16 bytes | Instance (uint64), group (uint32), type (uint32). The type is `0x0358B08A`. |
 
-The preset type values match the FACE region flags. face2sliders never writes CBLN itself. It writes the XML below, and Face Preset Editor turns that into CBLN.
+The preset type values match the FACE region flags. EA's own head presets store 128, while Face Preset Editor writes 640. A preset with 640 was confirmed in game to appear in the Head & Ears panel.
+
+**Checked against real files.** All 60 CBLN resources in `FullBuild0.package` follow this layout, with version 2 and format flags `0x12010`. The resource instance of a custom preset is FNV64 of its name (lower-cased, `slider_basis.formats.fnv64`), as Face Preset Editor's s3pe file names use.
+
+face2sliders writes CBLN itself in [package.py](../src/face2sliders/export/package.py) (`fit --package`), as an uncompressed resource in a one-resource DBPF 2.0 package. Its output is byte-identical to Face Preset Editor's for the four presets of the first in-game test. The XML below remains an alternative route through Face Preset Editor.
 
 ### Face Preset Editor XML (the format face2sliders writes)
 
@@ -192,9 +196,13 @@ set each FACE to its new value, looking it up as (type FACE, group = the preset'
 What this means:
 
 - **Every slider in the preset is applied, whatever its region.** A `Head` preset that also contains eye, nose and mouth sliders sets all of them. The game doesn't filter by region. One preset per face is therefore enough. EA's own head presets `HeadPreset6` and `HeadPreset11` already include a Mouth-panel slider (Mouth Height). See [example_face.json](example_face.json).
-- **Applying a preset clears the regions it touches.** Any other non-zero slider whose region overlaps the preset's regions is set to 0. Sliders in untouched regions keep their values, so a preset gives an exact result only on a Sim whose other face sliders are at 0, such as a fresh default Sim.
+- **Applying a preset clears the regions it touches.** Any other non-zero slider whose region overlaps the preset's regions is set to 0. Sliders in untouched regions keep their values, so a preset gives an exact result only on a Sim whose other face sliders are at 0. A preset that lists every face part, unused ones at 0, sets the whole face whatever it is applied to, since every listed part is set. The tool's presets do this (`export/fpe_xml.face_parts`).
 - **The per-slider `Group` is ignored.** Each FACE is looked up with the preset's group. All base-game human FACE resources (FullBuild0 and DeltaBuild0) and EA's human presets use group `0x00000000`. Pets' FACE resources and presets both use `0x48000000`. A custom slider whose FACE resource has a non-zero group would not be found by a group-0 preset. That still has to be checked against real slider mods (Goal 3).
 - The panel list also filters presets by species bits (`CompoundBlend.AgeGender & 0xCF00`). A value of 0 passes for humans. Which CBLN field holds `AgeGender` is unconfirmed. It may be the fixed `formatFlags` value Face Preset Editor writes, 73744 (`0x12010`), which has no species bits.
+
+**Where a preset appears in its row.** `OutfitUtils.get_CompoundBlends` collects every CBLN resource the game has loaded (a `KeySearch` over type `0x051DF2DD`, so Mods are included). It then sorts them with `BlendSortOrderCompare`, highest `SortOrder` first. The sort orders come from the `BlendPresets` XML table in `Gameplay/GameplayData.package`, keyed by `HashString64(BlendName)`. A preset missing from the table, which includes every custom preset, counts as 0. All 72 base-game entries are between 1 and 15.5, so **custom presets always appear at the end of the row**. Their order among themselves is not fixed, since the sort is unstable on ties.
+
+**The preview picture.** `CASFacialBlendPanel.PopulatePresetsGrid` asks the engine for a thumbnail keyed by the preset's resource key plus the current species, age and gender (`UIManager.GetCASThumbnailImage`). The engine renders it and caches it in `Documents\Electronic Arts\The Sims 3\Thumbnails\CASThumbnails.package`. A CBLN carries no picture of its own. EA's presets have ready PNGs in the install's `Thumbnails/CasThumbnails.package`: types `0x626F60CC`, `0x626F60CD` and `0x626F60CE` (32, 128 and 256 px square, RGBA), group = age and gender flags (`0x11002`–`0x11040` male, `0x12002`–`0x12040` female), instance = the preset's ID. The game also reads them from a Mods package: PNGs with the preset's ID in the preset's own `.package` replace the rendered thumbnail (confirmed in game with `data/tests/test2`, 2026-11-16, on the Mac install). The grid sets each preset's tooltip to its name, but no tooltip shows in game.
 
 ## 6. Bidirectional sliders
 

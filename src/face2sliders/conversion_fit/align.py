@@ -6,6 +6,7 @@ points are in image units, the head's in metres. Two ways to get a fit target:
 
 - ``align_raw``: move the photo's face onto the Sims base head (scale, rotation, shift) and fit
   that shape directly. The sliders also try to undo the Sim style (big eyes, small chin).
+- ``align_raw_2d``: the same in x and y only, for a game basis (no depth); z is set to 0.
 - ``align_offset``: measure how the photo differs from MediaPipe's average human face and add
   that difference to the Sims base head, so only the person's differences drive the sliders.
 """
@@ -38,6 +39,15 @@ def align_raw(points: np.ndarray, basis: SliderBasis) -> np.ndarray:
     """The photo's face moved onto the Sims base head (478, 3), metres."""
     valid = basis.valid
     return _apply(points, *similarity(points[valid], basis.base[valid]))
+
+
+def align_raw_2d(points: np.ndarray, basis: SliderBasis) -> np.ndarray:
+    """The photo's face moved onto the base head in x and y (478, 3), z = 0, metres."""
+    valid = basis.valid
+    scale, rotation, shift = similarity(points[valid, :2], basis.base[valid, :2])
+    target = np.zeros_like(points)
+    target[:, :2] = _apply(points[:, :2], scale, rotation, shift)
+    return target
 
 
 def align_offset(points: np.ndarray, basis: SliderBasis, canonical: np.ndarray) -> np.ndarray:
