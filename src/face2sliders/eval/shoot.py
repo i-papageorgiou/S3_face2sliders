@@ -5,9 +5,9 @@ them. With the mouse still on the applied preset, a press of the right Option ke
 game window. CAS draws the preset under the mouse larger than the rest, with a white frame. Each
 calibration thumbnail carries a marker (``calibrate.label_png``), so the helper finds every
 marker in the capture and takes the one drawn clearly larger as the applied preset. The capture
-is saved under that preset's number (``042_EyeInnerCornerHeight_-256.png``) in the
-age-and-gender folder of ``data/tests/test3_ss``. Pressing again on the same preset replaces
-its shot.
+is saved under that preset's number (``042_EyeInnerCornerHeight_-256.png``) in the same
+age-and-gender folder as the manifest, e.g. ``data/tests/test3/young_adult_female``. Pressing
+again on the same preset replaces its shot.
 
 A voice says the recognised number and how many presets are left, since the terminal is hidden
 while the game runs full screen (``voice=False``: short sounds instead). When no preset can be
@@ -16,6 +16,11 @@ and a low sound plays.
 
 Keys (they work while the game has focus): right Option saves; Ctrl+C in the terminal stops.
 Running it again keeps the shots already saved.
+
+A brow style run (``calibrate brows``) shows the same default face in every shot, so its
+captures are filed in order instead (``SequenceSession``, ``run_sequence``): 000 the Sim's own
+brows, then one per brow style in the order CAS lists them. Right Command makes the next press
+replace the last shot.
 
 The capture is the game window alone, without its shadow or the mouse pointer; in full-screen
 mode that is the whole screen, still only the game. Every shot of a run must have the size of
@@ -49,7 +54,9 @@ from PIL import Image
 from face2sliders.eval.calibrate import (
     CAMERA_MOVED,
     CROP_FILE,
+    MANIFEST,
     MARKER_DICT,
+    brow_shot,
     load_manifest,
     marker_id,
     marker_shot,
@@ -57,7 +64,6 @@ from face2sliders.eval.calibrate import (
 )
 
 GAME_PROCESS = "The Sims 3"  # the game's process name on the Mac
-SCREENSHOTS_SUFFIX = "_ss"  # data/tests/test3 → data/tests/test3_ss, like test2_ss
 SAVED_SOUND = "/System/Library/Sounds/Tink.aiff"
 PROBLEM_SOUND = "/System/Library/Sounds/Basso.aiff"
 # The hovered preset must be drawn at least this much larger (side length) than the next
@@ -197,18 +203,13 @@ def chosen(markers: list[Marker], enlarged: float = ENLARGED) -> Marker:
 
 
 # Where the shots go
-def screenshots_dir(test_dir: Path) -> Path:
-    """data/tests/test3/young_adult_female → data/tests/test3_ss/young_adult_female."""
-    test_dir = test_dir.resolve()
-    root = test_dir.parent
-    return root.parent / f"{root.name}{SCREENSHOTS_SUFFIX}" / test_dir.name
-
-
 def file_name(shot: dict) -> str:
     """``001_FaceHeight_+256.png``; ``000_default.png`` for the default face. The crop step reads
     the number at the start."""
     if shot.get("kind") == "fit":
         return f"{shot['id']}_{shot['label']}.png"
+    if shot.get("kind") == "brow":
+        return f"{shot['id']}_brow.png"
     if shot["slider"] is None:
         return f"{shot['id']}_default.png"
     return f"{shot['id']}_{shot['slider']}_{shot['masterController']:+d}.png"
@@ -217,6 +218,8 @@ def file_name(shot: dict) -> str:
 def describe(shot: dict) -> str:
     if shot.get("kind") == "fit":
         return f"{shot['id']} fit {shot['label']}"
+    if shot.get("kind") == "brow":
+        return f"{shot['id']} {shot['label']} (in CAS list order)"
     if shot["slider"] is None:
         return f"{shot['id']} default face (every slider at 0)"
     return f"{shot['id']} {shot['slider']} {shot['masterController']:+d}"
@@ -234,6 +237,8 @@ class Session:
             s.get("marker", marker_id(self.age_gender, s["id"])): s for s in manifest["shots"]
         }
         self.out_dir = out_dir
+        # A validation test's per-face default shots: a new 000 capture must not replace them.
+        self.face_defaults = {f"000_{name}" for name in manifest.get("faces", {})}
         # Size every shot should have: the first one already saved, else the first taken.
         self.size: tuple[int, int] | None = None
         # Saved shots the game hadn't finished drawing over the face: still to take, in the
@@ -252,7 +257,9 @@ class Session:
                 self.half_drawn[path.name[:3]] = path.stat().st_mtime
 
     def _saved(self) -> list[Path]:
-        return sorted(self.out_dir.glob("*.png")) if self.out_dir.is_dir() else []
+        # Numbered files only: the folder can hold other pictures too.
+        pattern = "[0-9][0-9][0-9]*.png"
+        return sorted(self.out_dir.glob(pattern)) if self.out_dir.is_dir() else []
 
     def have(self) -> set[str]:
         return ({p.name[:3] for p in self._saved()} & set(self.shots)) - set(self.half_drawn)
@@ -291,13 +298,58 @@ class Session:
                 "wrong size",
             )
         self.out_dir.mkdir(parents=True, exist_ok=True)
-        old = list(self.out_dir.glob(f"{shot['id']}_*.png"))
+        old = [
+            p for p in self.out_dir.glob(f"{shot['id']}_*.png") if p.stem not in self.face_defaults
+        ]
         for path in old:
             path.unlink()
         path = self.out_dir / file_name(shot)
         capture.replace(path)
         self.half_drawn.pop(shot["id"], None)
         return path, bool(old)
+
+
+class SequenceSession(Session):
+    """A brow style run: captures are filed in order, not by marker, and added to the manifest.
+
+    The next capture is a partly drawn shot to retake if there is one, else the last shot again
+    after ``again()``, else a new shot numbered after the last.
+    """
+
+    def __init__(self, test_dir: Path, out_dir: Path):
+        super().__init__(test_dir, out_dir)
+        self.test_dir = test_dir
+        self.replace_last = False
+
+    def last(self) -> dict | None:
+        return self.shots[max(self.shots)] if self.shots else None
+
+    def again(self) -> None:
+        self.replace_last = self.last() is not None
+
+    def next_shot(self) -> dict:
+        if self.half_drawn:
+            sid = min(self.half_drawn, key=self.half_drawn.get)
+            return self.shots.get(sid) or brow_shot(self.age_gender, int(sid))
+        if self.replace_last:
+            return self.last()
+        return brow_shot(self.age_gender, len(self.shots))
+
+    def remaining(self) -> list[str]:
+        return [self.next_shot()["id"]]  # never done: Ctrl+C ends the run
+
+    def identify(self, image: np.ndarray) -> dict:
+        return self.next_shot()
+
+    def keep(self, capture: Path, size: tuple[int, int], shot: dict) -> tuple[Path, bool]:
+        path, retaken = super().keep(capture, size, shot)
+        if shot["id"] not in self.shots:
+            self.shots[shot["id"]] = shot
+            manifest = load_manifest(self.test_dir)
+            manifest["shots"] = list(self.shots.values())
+            (self.test_dir / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+        self.replace_last = False
+        return path, retaken
 
 
 def spoken(shot: dict, retaken: bool, left: int, next_id: str | None = None) -> str:
@@ -439,6 +491,90 @@ def run(
                 again = " (replaced the earlier shot)" if retaken else ""
                 say(f"Saved {describe(shot)}{again}; {len(left)} left")
                 text = spoken(shot, retaken, len(left), left[0] if left else None)
+                if shot["kind"] == "default" and check_camera is not None:
+                    try:
+                        difference = check_camera(session.out_dir / file_name(shot))
+                    except ValueError as e:
+                        difference = None
+                        say(f"Camera check skipped: {e}")
+                    if difference is not None:
+                        printed, said = camera_message(difference)
+                        say(printed)
+                        text = f"{said}. {text}"
+                if voice:
+                    _speak(text)
+                else:
+                    _play(SAVED_SOUND)
+        except KeyboardInterrupt:
+            say("\nStopped.")
+    return saved
+
+
+def run_sequence(
+    session: SequenceSession,
+    owner: str = GAME_PROCESS,
+    say: Callable[[str], None] = print,
+    voice: bool = True,
+    check_camera: Callable[[Path], float | None] | None = None,
+) -> int:
+    """A brow style run: right Option files the next shot, right Command makes the next press
+    replace the last one; Ctrl+C stops. Returns the shots saved."""
+    from pynput import keyboard
+
+    events: queue.Queue[str] = queue.Queue()
+
+    def on_press(key) -> None:
+        if key == keyboard.Key.alt_r:
+            events.put("save")
+        elif key == keyboard.Key.cmd_r:
+            events.put("again")
+
+    def capture(path: Path) -> tuple[int, int]:
+        return capture_window(find_window(list_windows(), owner).id, path)
+
+    say(f"{session.age_gender} brow styles: saving to {session.out_dir}")
+    say(
+        "Apply the calibration's default face preset (000) once. Shot 000 is the calibration "
+        "Sim's own brows; then pick each brow style in the order CAS lists them and press right "
+        "Option for each. Right Command: the next press replaces the last shot. Ctrl+C stops."
+    )
+    say(f"Next: {describe(session.next_shot())}")
+    if can_listen() is False:
+        say(
+            f"Keys can't be heard while the game has focus: {host_app()} lacks Input Monitoring. "
+            "Turn it on in System Settings → Privacy & Security → Input Monitoring, then quit "
+            f"{host_app()} completely (Cmd+Q) and open it again."
+        )
+    logging.getLogger("pynput").setLevel(logging.ERROR)
+    saved = 0
+    with keyboard.Listener(on_press=on_press):
+        try:
+            while True:
+                try:
+                    event = events.get(timeout=0.2)
+                except queue.Empty:
+                    continue
+                if event == "again":
+                    session.again()
+                    last = session.last()
+                    if last is not None:
+                        say(f"The next press replaces {describe(last)}")
+                        if voice:
+                            _speak(f"replace {int(last['id'])}")
+                    continue
+                try:
+                    shot, retaken = take(session, capture)
+                except ShootError as e:
+                    _play(PROBLEM_SOUND)
+                    if voice:
+                        _speak(e.spoken)
+                    say(str(e))
+                    continue
+                saved += 1
+                again = " (replaced the earlier shot)" if retaken else ""
+                say(f"Saved {describe(shot)}{again}; next {describe(session.next_shot())}")
+                text = "own brows" if shot["kind"] == "default" else f"brow {int(shot['id'])}"
+                text += " again" if retaken else ""
                 if shot["kind"] == "default" and check_camera is not None:
                     try:
                         difference = check_camera(session.out_dir / file_name(shot))

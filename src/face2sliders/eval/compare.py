@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -65,12 +65,12 @@ def shape_error(src: np.ndarray, dst: np.ndarray, mask: np.ndarray) -> dict[str,
 
 
 def preset_amounts(xml_files: list[Path]) -> dict[int, float]:
-    """FACE instance → amount from Face Preset Editor XML files."""
+    """FACE instance → amount from Face Preset Editor XML files, whatever the order of the
+    elements in a blend. Where files share a slider, the later one counts."""
     amounts: dict[int, float] = {}
-    pattern = r"<Amount>([^<]+)</Amount>\s*<Instance>(\d+)</Instance>"
     for path in xml_files:
-        for amount, instance in re.findall(pattern, path.read_text()):
-            amounts[int(instance)] = float(amount)
+        for blend in ET.parse(path).getroot().iter("FaceBlend"):
+            amounts[int(blend.findtext("Instance"))] = float(blend.findtext("Amount"))
     return amounts
 
 

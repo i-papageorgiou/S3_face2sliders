@@ -40,7 +40,7 @@ The `face2sliders` command:
 - `serve`: run the CAS Studio page with live photo analysis and slider fitting,
 - `convert`: build the EA slider basis at the face landmarks,
 - `fit <photo or .face.json>`: fit slider values to the face and write the JSON result.
-- `calibrate presets | shoot | crop | build`: measure each slider in game (test 3), once per age and gender. `calibrate fit-test` writes presets of one photo fitted several ways (test 4) in the same folder layout, so `shoot` and `crop` work on them; `shoot` then also checks the default shot against the calibration's camera. `shoot` (macOS) saves a game window screenshot at a key press into `data/tests/test3_ss/<age-gender>`, named after the preset under the mouse, which it recognises by the marker on its thumbnail; `build` turns the screenshots into a game basis (`data/basis/<age-gender>.game.npz`).
+- `calibrate presets | shoot | crop | build`: measure each slider in game (test 3), once per age and gender. `calibrate fit-test` writes presets of one photo fitted several ways (test 4) in the same folder layout, so `shoot` and `crop` work on them; `shoot` then also checks the default shot against the calibration's camera. `shoot` (macOS) saves a game window screenshot at a key press into the same folder as the presets' manifest (e.g. `data/tests/test3/<age-gender>`), named after the preset under the mouse, which it recognises by the marker on its thumbnail; `build` turns the screenshots into a game basis (`data/basis/<age-gender>.game.npz`). `calibrate validation` writes presets of several faces at full, ¾ and ½ strength and capped at ±128, under shuffled letters (`key.json` holds the answer; `eval/validation.py`); after `shoot` and `crop`, `validation-sheets` makes one picture per face (photo, then A–D; below, the photo laid over each shot) and a `ratings.csv` to rank them, and `validation-score` unblinds and totals the ranks. `calibrate brows` sets up a brow style run on the default face: `shoot` then files the shots in order (000 the Sim's own brows, then each brow style as CAS lists them; right Command replaces the last), and `brows-build` measures each style's landmark move into `data/basis/<age-gender>.brows.npz`.
 
 As each later stage becomes usable, it gets a subcommand here (for example `eval`).
 
@@ -60,7 +60,7 @@ Settings come from `config.local.toml` and the `F2S_GAME_DIR` / `F2S_MODS_DIR` e
 Turns a portrait into face landmarks with the **MediaPipe Face Landmarker**: 478 3D landmarks, face blendshape scores and a facial transformation matrix.
 - `main.py` decodes the photo and checks it: one face, large enough, centred, facing the camera, neutral expression.
 - `landmarks.py` loads the model. Its file is [docs/face_landmarker.task](../docs/face_landmarker.task), found through `config.landmarker_model`.
-- `server.py` serves the CAS Studio page in [html/](../html/) and analyses uploaded photos on this computer only. For a usable photo it also runs the slider fit with `fit`'s default settings and the page's age and gender, so the page shows the values `face2sliders fit` would write.
+- `server.py` serves the CAS Studio page in [html/](../html/) and analyses uploaded photos on this computer only. For a usable photo it also runs the slider fit with `fit`'s default settings and the page's age and gender, so the page shows the values `face2sliders fit` would write. A second fit with 30% of the landmarks hidden gives the page its held-out error.
 
 Other photo-to-3D models (3DDFA_V2, DECA/EMOCA, MICA, ...) could be added here behind the same interface, only after their license has been checked.
 
@@ -84,7 +84,7 @@ Likely also home to: redundancy detection between sliders (cosine similarity of 
 ### `conversion_fit/`
 Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* in the photo already matches landmark *i* on the Sims head; only the coordinate frame differs. Goals 2, 5 and 6, in order:
 - `align.py`: photo landmarks → fit target on the Sims head, either the raw face shape (`--strategy raw`, the default) or the face's difference from MediaPipe's average face added to the Sims head (`--strategy offset`). With a game basis (no depth) the raw shape is lined up in 2D.
-- `fit.py`: bounded elastic-net fit, one weight per FACE half, one half per slider. Every slider takes part, with no cap, so the fit gets as close as the sliders allow; the penalty keeps a slider at 0 when it barely helps. Optional `--holdout` for the overfitting check. Depth counts for less (`--depth-weight`, 0.3; 0 with a game basis), the outline, eyes, brows, nose and lips weigh the same (`--balance`, on), and with a game basis halves whose measured effect is within the screenshot noise are left out (`--min-effect`, 0.3 mm). Pass the game basis with `--basis data/basis/<age-gender>.game.npz`.
+- `fit.py`: bounded elastic-net fit, one weight per FACE half, one half per slider. Every slider takes part, with no cap, so the fit gets as close as the sliders allow; the penalty keeps a slider at 0 when it barely helps. Optional `--holdout` for the overfitting check. Depth counts for less (`--depth-weight`, 0.3; 0 with a game basis), the outline, eyes, brows, nose and lips weigh the same (`--balance`, on), and with a game basis halves whose measured effect is within the screenshot noise are left out (`--min-effect`, 0.3 mm). `fit` and CAS Studio use the game basis (`data/basis/<age-gender>.game.npz`) when it exists, else the mesh basis; `--basis` picks another. Young adult male fits are made at half strength (`--strength`, 0.5, after test 5); other ages and genders at full strength. `--cap 128` keeps every slider within ±128 (after `--strength`), refitting the rest.
 - `mapping.py`: weight ↔ MasterController value (`round(256 × weight)`, signed by direction) and region flags → CAS panel.
 - `pipeline.py`: the three steps above for one face. `face2sliders fit` and the CAS Studio server both call it; the package's `__init__.py` holds their shared default settings.
 
@@ -99,7 +99,7 @@ Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* i
 - a cap on the number of non-zero sliders,
 - stylization handling (fit raw geometry vs. fit the offset from an average human face).
 
-**MasterController values (Goal 2).** Converts the fitted weights into the number MasterController shows in CAS (about -256…256, scaled by the user's multiplier), and back. It handles the bidirectional case: two non-negative FACE weights ↔ one signed MasterController value. It also records any sliders that don't combine additively.
+**MasterController values (Goal 2).** Converts the fitted weights into the number MasterController shows in CAS (about -256…256, scaled by the user's multiplier), and back. It handles the bidirectional case: two non-negative FACE weights ↔ one signed MasterController value. A slider with one FACE half is treated as one-way (0 and up). It also records any sliders that don't combine additively.
 
 The result is the list the user sees: slider name, source, CAS panel and value, which they type into CAS by hand.
 

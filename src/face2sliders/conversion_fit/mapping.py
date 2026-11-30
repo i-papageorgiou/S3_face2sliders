@@ -1,8 +1,9 @@
 """FACE weights ↔ MasterController values, and the CAS panel of each slider (Goal 2).
 
 From the NRaas source (docs/sims3_slider_formats.md, section 7): display = round(256 × weight),
-whatever the Slider Multiple setting, which only widens the range. A two-way slider shows its
-negative side as a negative number. Not yet checked in game.
+whatever the Slider Multiple setting, which only widens the range. A two-way slider (two FACE
+halves) shows its negative side as a negative number; a slider with one FACE half is one-way
+(docs section 6). Not yet checked in game.
 """
 
 from __future__ import annotations

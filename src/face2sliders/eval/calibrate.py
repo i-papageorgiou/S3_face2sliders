@@ -32,8 +32,7 @@ Usage::
     # with a young adult female Sim, then apply each preset in any order and, with the mouse
     # still on it, press right Option (the helper reads the preset's marker):
     uv run face2sliders calibrate shoot data/tests/test3/young_adult_female
-    uv run face2sliders calibrate crop data/tests/test3_ss/young_adult_female \\
-        data/tests/test3/young_adult_female
+    uv run face2sliders calibrate crop data/tests/test3/young_adult_female
     # the same for young_adult_male, with its own presets in Mods and a male Sim
     uv run face2sliders calibrate build data/tests/test3
 """
@@ -68,7 +67,9 @@ from face2sliders.export.package import (
     preset_package_bytes,
     thumbnail_pngs,
 )
+from face2sliders.slider_basis.brow_styles import BrowStyles
 from face2sliders.slider_basis.landmark_basis import N_CANONICAL, SliderBasis
+from face2sliders.slider_basis.regions import REGIONS
 
 MANIFEST = "manifest.json"
 PRESETS_DIR = "presets"
@@ -98,9 +99,15 @@ AGE_GENDER_TAGS = {
 # Thumbnail markers: square black-and-white codes (OpenCV ArUco) that the screenshot helper reads
 # to tell which preset is applied. Each age and gender has its own block of numbers, so a preset
 # of the wrong Sim is caught: number = block × MARKER_BLOCK + shot number.
-MARKER_DICT = cv2.aruco.DICT_4X4_250
+# DICT_4X4_1000's first 250 markers are DICT_4X4_250's, which the calibration and test 4–5
+# presets were made with, so those still read the same.
+MARKER_DICT = cv2.aruco.DICT_4X4_1000
 MARKER_BLOCK = 125
 MARKER_BLOCKS = {"young_adult_female": 0, "young_adult_male": 1}
+# Validation presets (several versions of many faces) use the numbers above the calibration
+# blocks: 375 per age and gender, female 250–624, male 625–999.
+VALIDATION_START = 2 * MARKER_BLOCK
+VALIDATION_BLOCK = 375
 # The last numbers of each block are kept for the presets of a fit test (test 4), so they can sit
 # in the game next to the calibration presets. The fit test reuses the calibration's default.
 FIT_MARKERS = 8
@@ -110,7 +117,9 @@ FIT_MARKERS = 8
 CAMERA_MOVED = 0.5
 
 # Test 4: the same photo fitted several ways (notes/goal6_fit.md), each put in game next to the
-# default face. Label → (basis: "mesh" or "game", options for ``pipeline.fit_face``).
+# default face. Label → (basis: "mesh" or "game", options for ``pipeline.fit_face``). Each fit
+# takes its age and gender's default strength (``conversion_fit.STRENGTH``: 0.5 for young adult
+# male, after test 5).
 FIT_TEST = {
     "mesh": ("mesh", {}),  # 3D model, depth 0.3, region balance
     "game": ("game", {}),  # measured in game, noise cut (the default)
@@ -210,11 +219,24 @@ def fit_marker(age_gender: str, k: int) -> int:
     return marker_id(age_gender, "000") + MARKER_BLOCK - FIT_MARKERS + k
 
 
+def validation_marker(age_gender: str, k: int) -> int:
+    """The marker number of a validation test's ``k``-th preset (0-based)."""
+    if age_gender not in MARKER_BLOCKS:
+        raise ValueError(f"No marker block for {age_gender}")
+    if not 0 <= k < VALIDATION_BLOCK:
+        raise ValueError(f"A validation test holds at most {VALIDATION_BLOCK} presets")
+    return VALIDATION_START + MARKER_BLOCKS[age_gender] * VALIDATION_BLOCK + k
+
+
 def marker_shot(marker: int) -> tuple[str, str] | None:
-    """(age and gender, shot id) for a marker number, or None for a number no block uses."""
+    """(age and gender, shot id) for a marker number, or None for a number no block uses. A
+    validation preset's "shot id" is ``v<k>``, its place in the validation block."""
     for age_gender, block in MARKER_BLOCKS.items():
         if block * MARKER_BLOCK <= marker < (block + 1) * MARKER_BLOCK:
             return age_gender, f"{marker - block * MARKER_BLOCK:03d}"
+        start = VALIDATION_START + block * VALIDATION_BLOCK
+        if start <= marker < start + VALIDATION_BLOCK:
+            return age_gender, f"v{marker - start}"
     return None
 
 
@@ -351,6 +373,120 @@ def write_fit_test(
         manifest["calibration"] = os.path.relpath(calibration, out_dir)
     (out_dir / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
     return shots
+
+
+# Brow styles
+BROW_TEST = "brows"  # a manifest's "test" for a brow style run
+
+
+def write_brow_test(age_gender: str, out_dir: Path, calibration: Path) -> Path:
+    """A brow style run's folder, laid out like a fit test's so ``shoot`` and ``crop`` work.
+
+    Every shot shows the calibration's default face (its preset 000, already in the game), so the
+    helper can't tell shots apart by marker: it files them in order (``shoot.SequenceSession``)
+    and adds each to the manifest. Shot 000 is the calibration Sim's own brows, checked against
+    the calibration's default shot; 001, 002, … are the brow styles in the order CAS lists them.
+    """
+    out_dir.mkdir(parents=True, exist_ok=True)
+    manifest = {
+        "age_gender": age_gender,
+        "test": BROW_TEST,
+        "calibration": os.path.relpath(calibration, out_dir),
+        "shots": [],
+    }
+    (out_dir / MANIFEST).write_text(json.dumps(manifest, indent=2) + "\n")
+    return out_dir / MANIFEST
+
+
+def brow_shot(age_gender: str, n: int) -> dict:
+    """Manifest entry of a brow run's ``n``-th shot: 0 the Sim's own brows, then the styles."""
+    sid = f"{n:03d}"
+    return {
+        "id": sid,
+        "name": f"f2s_cal_{tag(age_gender)}_000_default",
+        "kind": "default" if n == 0 else "brow",
+        "label": "own brows" if n == 0 else f"brow {n}",
+        "slider": None,
+        "masterController": 0,
+        "marker": marker_id(age_gender, "000"),
+    }
+
+
+@dataclass
+class BrowCheck:
+    """One brow style against the calibration Sim's own brows."""
+
+    label: str
+    brows_mm: float  # RMS move of the brow landmarks, mm (2D)
+    eyes_mm: float  # the same for the eye landmarks
+    brows_pct: float  # brow region's distance from the own brows, % of the eye-corner distance
+    all_pct: float  # the whole face's
+
+
+def build_brow_styles(basis: SliderBasis, test_dir: Path) -> tuple[BrowStyles, list[BrowCheck]]:
+    """Each brow style's landmark move from the own brows (shot 000), in the frame of the game
+    basis built from the calibration in the manifest: the same transform, from the calibration's
+    default shot onto the mesh model's default head. Shots without landmarks are skipped.
+    """
+    manifest = load_manifest(test_dir)
+    if manifest["age_gender"] != basis.age_gender:
+        raise ValueError(f"Manifest is for {manifest['age_gender']}, basis for {basis.age_gender}")
+    calibration = test_dir / manifest["calibration"]
+
+    def landmarks(folder: Path, sid: str) -> np.ndarray | None:
+        path = folder / LANDMARKS_DIR / f"{sid}.face.json"
+        return photo_points(json.loads(path.read_text()))[:, :2] if path.is_file() else None
+
+    g0 = landmarks(calibration, "000")
+    own = landmarks(test_dir, "000")
+    if g0 is None or own is None:
+        raise FileNotFoundError(
+            "Landmarks of both default shots (calibration and own brows) needed"
+        )
+    mask = basis.valid.copy()
+    mask[N_CANONICAL:] = False
+    model0 = (basis.base + np.tensordot(fixed_weights(basis), basis.deltas, 1))[:, :2]
+    to_model = similarity_2d(g0[mask], model0[mask])
+    own_m = to_model(own)
+
+    brows = np.zeros(len(mask), bool)
+    brows[list(REGIONS["eyebrows"])] = True
+    eyes = np.zeros(len(mask), bool)
+    eyes[list(REGIONS["eyes"])] = True
+    labels, offsets, checks = [], [], []
+    for shot in manifest["shots"]:
+        if shot["kind"] != "brow" or (points := landmarks(test_dir, shot["id"])) is None:
+            continue
+        move = to_model(points) - own_m
+        labels.append(shot["label"])
+        offsets.append(move)
+        error = shape_error(points, own, mask)
+        checks.append(
+            BrowCheck(
+                label=shot["label"],
+                brows_mm=_rms(move[brows & mask]) * 1000,
+                eyes_mm=_rms(move[eyes & mask]) * 1000,
+                brows_pct=error["eyebrows"],
+                all_pct=error["all"],
+            )
+        )
+    offsets_arr = np.array(offsets) if offsets else np.zeros((0, len(mask), 2))
+    return BrowStyles(basis.age_gender, labels, offsets_arr, mask), checks
+
+
+def format_brow_checks(checks: list[BrowCheck], own_vs_calibration: float | None) -> str:
+    rows = []
+    if own_vs_calibration is not None:
+        rows.append(
+            f"Own brows (000) vs the calibration's default shot: {own_vs_calibration:.2f}% "
+            f"({'same Sim and camera' if own_vs_calibration <= CAMERA_MOVED else 'differs'})\n"
+        )
+    rows.append(f"{'style':10s}{'brows mm':>10s}{'eyes mm':>9s}{'brows %':>9s}{'all %':>7s}")
+    for c in checks:
+        rows.append(
+            f"{c.label:10s}{c.brows_mm:10.2f}{c.eyes_mm:9.2f}{c.brows_pct:9.2f}{c.all_pct:7.2f}"
+        )
+    return "\n".join(rows)
 
 
 def camera_difference(

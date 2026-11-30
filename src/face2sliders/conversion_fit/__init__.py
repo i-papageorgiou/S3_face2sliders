@@ -24,3 +24,8 @@ BALANCE = True  # equal weight for the outline, eyes, brows, nose and lips
 # screenshot's noise. Halves with no effect in a front view still measured 0.08–0.35 mm in
 # test 3 (notes/goal7_evaluation.md). A mesh basis has no noise, so 0 there.
 NOISE_MM = 0.3
+# Every fitted weight is multiplied by this, per age and gender (fixed sliders aside). Test 5
+# (notes/goal6_fit.md): on the young adult male, the fit at half strength looked more like the
+# person in game than the full fit did, though the landmarks put the full fit closer (1.67%
+# against 2.15%). The full fit pushed 10 of 22 sliders to the end of their range.
+STRENGTH = {"young_adult_male": 0.5}

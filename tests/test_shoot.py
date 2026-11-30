@@ -137,8 +137,14 @@ def test_all_done_is_spoken():
     assert shoot.spoken({"id": "007"}, False, 12) == "7, 12 to go"
 
 
-def test_screenshots_go_to_the_ss_folder(test_dir):
-    assert shoot.screenshots_dir(test_dir) == test_dir.parent.parent / "test3_ss" / test_dir.name
+def test_other_pictures_in_the_test_folder_are_ignored(test_dir):
+    Image.new("RGB", (10, 10)).save(test_dir / "comparison.png")
+    session = shoot.Session(test_dir, test_dir)
+    assert session.size is None  # not taken for the size every shot must have
+    _, thumbs = grid(YF, fake_basis(np.random.default_rng(0)))
+    shot, _ = shoot.take(session, fake_capture(cas_capture(thumbs, 1)))
+    assert (test_dir / shoot.file_name(shot)).is_file()
+    assert (test_dir / "comparison.png").is_file()
 
 
 def test_file_names_start_with_the_number_the_crop_step_reads(test_dir, tmp_path):
@@ -289,3 +295,31 @@ def test_camera_check_of_a_fit_tests_default_shot(tmp_path):
     assert calibrate.camera_difference(shot, folder, lambda png: moved) > calibrate.CAMERA_MOVED
     assert shoot.camera_message(0.2)[1] == "camera matches"
     assert shoot.camera_message(2.0)[1] == "camera moved"
+
+
+def test_brow_shots_are_filed_in_order(tmp_path):
+    calibration = tmp_path / "test3" / YM
+    calibration.mkdir(parents=True)
+    folder = tmp_path / "brows" / YM
+    calibrate.write_brow_test(YM, folder, calibration)
+    out = tmp_path / "shots" / YM
+    session = shoot.SequenceSession(folder, out)
+    grey = np.full((300, 400, 3), 120, np.uint8)
+    taken = [shoot.take(session, fake_capture(grey), wait=0)[0] for _ in range(3)]
+    assert [(s["id"], s["kind"], s["label"]) for s in taken] == [
+        ("000", "default", "own brows"),
+        ("001", "brow", "brow 1"),
+        ("002", "brow", "brow 2"),
+    ]
+    assert sorted(p.name for p in out.iterdir()) == [
+        "000_default.png",
+        "001_brow.png",
+        "002_brow.png",
+    ]
+    # Right Command: the next press replaces the last shot instead of adding one.
+    session.again()
+    shot, retaken = shoot.take(session, fake_capture(grey), wait=0)
+    assert shot["id"] == "002" and retaken
+    assert [s["id"] for s in calibrate.load_manifest(folder)["shots"]] == ["000", "001", "002"]
+    # A new run carries on after the last shot.
+    assert shoot.SequenceSession(folder, out).next_shot()["id"] == "003"

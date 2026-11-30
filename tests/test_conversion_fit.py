@@ -76,9 +76,28 @@ def test_server_fit_matches_cli(monkeypatch, tmp_path: Path) -> None:
     assert main(["--config", str(config_path), "fit", str(face), "-o", str(out)]) == 0
     assert body["result"] == json.loads(out.read_text())
     assert body["result"]["sliders"]
+    # The page's overfitting check is the error `fit --holdout 0.3` reports.
+    assert (
+        main(["--config", str(config_path), "fit", str(face), "--holdout", "0.3", "-o", str(out)])
+        == 0
+    )
+    assert body["holdout_mm"] == json.loads(out.read_text())["fit"]["rms_holdout_mm"] > 0
 
     assert missing["result"] is None
     assert "convert --age-gender adult_male" in missing["result_error"]
+
+
+def test_fit_prefers_the_game_basis(tmp_path: Path) -> None:
+    from face2sliders.config import Config
+    from face2sliders.conversion_fit.pipeline import basis_path, fit_basis_path, game_basis_path
+
+    config = Config(data_dir=tmp_path)
+    ag = "young_adult_male"
+    assert fit_basis_path(config, ag) == basis_path(config, ag)  # nothing built: the mesh one
+    save_basis(fake_basis(np.random.default_rng(0)), basis_path(config, ag))
+    assert fit_basis_path(config, ag) == basis_path(config, ag)
+    save_basis(fake_basis(np.random.default_rng(1)), game_basis_path(config, ag))
+    assert fit_basis_path(config, ag) == game_basis_path(config, ag)
 
 
 def test_bounded_solver_matches_lsq_linear() -> None:
@@ -174,6 +193,36 @@ def _unit_basis(deltas: np.ndarray, base: np.ndarray | None = None) -> SliderBas
     )
 
 
+def test_strength_scales_the_fitted_values() -> None:
+    from face2sliders.config import Config
+    from face2sliders.conversion_fit import STRENGTH
+    from face2sliders.conversion_fit.pipeline import fit_face
+
+    rng = np.random.default_rng(6)
+    base = np.zeros((478, 3))
+    base[:, :2] = rng.normal(scale=0.05, size=(478, 2))
+    deltas = np.zeros((1, 478, 3))
+    deltas[0, :, :2] = rng.normal(scale=0.002, size=(478, 2))
+    male = _unit_basis(deltas, base)
+    male.age_gender = "young_adult_male"
+    target = base + 0.8 * deltas[0]
+    face = {"image_size": [1, 1], "landmarks": (target * [1, -1, -1]).tolist()}
+
+    full, r_full = fit_face(face, "me.jpg", male, Config(), strength=1.0)
+    half, r_half = fit_face(face, "me.jpg", male, Config())  # the male default
+    assert STRENGTH["young_adult_male"] == 0.5 and half["fit"]["strength"] == 0.5
+    assert r_full.weights[0] == pytest.approx(0.8, abs=0.02)
+    assert r_half.weights[0] == pytest.approx(r_full.weights[0] / 2)
+    # The reported error is that of the face made: half way, so larger.
+    assert r_half.rms_fit > r_full.rms_fit
+    assert (
+        abs(half["sliders"][0]["masterController"] * 2 - full["sliders"][0]["masterController"])
+        <= 1
+    )
+    female = _unit_basis(deltas, base)
+    assert fit_face(face, "me.jpg", female, Config())[0]["fit"]["strength"] == 1.0
+
+
 def test_depth_weight_0_ignores_depth() -> None:
     """A slider that would only fix the depth is not used when depth doesn't count."""
     from face2sliders.conversion_fit.fit import fit
@@ -265,3 +314,34 @@ def test_game_basis_is_fitted_in_2d() -> None:
     assert out["fit"]["min_effect_mm"] == NOISE_MM and out["fit"]["below_noise"] == ["S1 +"]
     with pytest.raises(ValueError, match="mesh basis"):
         fit_face(face, "me.jpg", basis, Config(), strategy="offset")
+
+
+def test_cap_bounds_every_slider() -> None:
+    from face2sliders.conversion_fit.fit import fit
+
+    rng = np.random.default_rng(7)
+    deltas = rng.normal(scale=0.002, size=(3, 478, 3))
+    basis = _unit_basis(deltas)
+    far = basis.base + 0.9 * deltas[0] + 0.3 * deltas[1]
+    full = fit(basis, far, l1=0, l2=1e-6)
+    capped = fit(basis, far, l1=0, l2=1e-6, cap=0.5)
+    assert full.weights[0] == pytest.approx(0.9, abs=0.02)
+    assert capped.weights.max() <= 0.5 + 1e-9 and capped.weights[0] == pytest.approx(0.5, abs=1e-6)
+    assert capped.rms_fit > full.rms_fit
+    near = basis.base + 0.3 * deltas[0]  # already within the cap: unchanged
+    np.testing.assert_allclose(
+        fit(basis, near, l1=0, l2=1e-6, cap=0.5).weights, fit(basis, near, l1=0, l2=1e-6).weights
+    )
+
+
+@pytest.mark.parametrize("strength", [0.5, 1.5])
+def test_cap_applies_after_strength(strength: float) -> None:
+    from face2sliders.conversion_fit.fit import fit
+
+    deltas = np.random.default_rng(8).normal(scale=0.002, size=(1, 478, 3))
+    basis = _unit_basis(deltas)
+    options = {"l1": 0, "l2": 1e-6, "strength": strength, "cap": 0.5}
+    far = fit(basis, 1.8 * deltas[0], multiplier=2, **options)
+    assert far.weights[0] == pytest.approx(0.5)  # the cap, not cap × strength
+    near = fit(basis, 0.2 * deltas[0], multiplier=2, **options)  # within the cap: only scaled
+    assert near.weights[0] == pytest.approx(0.2 * strength, abs=1e-3)

@@ -70,7 +70,7 @@ def _cmd_convert(args: argparse.Namespace) -> int:
 
 
 def _cmd_fit(args: argparse.Namespace) -> int:
-    from face2sliders.conversion_fit.pipeline import basis_path, fit_face
+    from face2sliders.conversion_fit.pipeline import fit_basis_path, fit_face
     from face2sliders.export.fpe_xml import face_parts, write_preset
     from face2sliders.export.package import write_preset_package
     from face2sliders.export.result import write_result
@@ -92,7 +92,7 @@ def _cmd_fit(args: argparse.Namespace) -> int:
             print(f"  - {problem['message']}", file=sys.stderr)
         return 1
 
-    basis = load_basis(args.basis or basis_path(config, args.age_gender))
+    basis = load_basis(args.basis or fit_basis_path(config, args.age_gender))
     if basis.flat and args.strategy == "offset":
         print("The offset strategy needs a mesh basis; a game basis has no depth.", file=sys.stderr)
         return 1
@@ -108,6 +108,8 @@ def _cmd_fit(args: argparse.Namespace) -> int:
         depth_weight=args.depth_weight,
         balance=args.balance,
         min_effect=args.min_effect,
+        strength=args.strength,
+        cap=None if args.cap is None else args.cap / 256,
     )
     write_result(out, args.output)
     # Preset name from the photo's name: "example1.face.json" → "f2s_example1". The name sets the
@@ -212,11 +214,17 @@ def _cmd_calibrate_fit_test(args: argparse.Namespace) -> int:
 def _cmd_calibrate_shoot(args: argparse.Namespace) -> int:
     from contextlib import ExitStack
 
-    from face2sliders.eval.calibrate import camera_difference, load_manifest
-    from face2sliders.eval.shoot import Session, run, screenshots_dir
+    from face2sliders.eval.calibrate import BROW_TEST, camera_difference, load_manifest
+    from face2sliders.eval.shoot import (
+        SequenceSession,
+        Session,
+        run,
+        run_sequence,
+    )
 
-    out_dir = args.output or screenshots_dir(args.test_dir)
-    session = Session(args.test_dir, out_dir)
+    out_dir = args.output or args.test_dir
+    brows = load_manifest(args.test_dir).get("test") == BROW_TEST
+    session = (SequenceSession if brows else Session)(args.test_dir, out_dir)
     if not session.remaining():
         print(f"Every preset already has a screenshot in {out_dir}.", file=sys.stderr)
         return 0
@@ -236,11 +244,142 @@ def _cmd_calibrate_shoot(args: argparse.Namespace) -> int:
                     path, args.test_dir, lambda png: digest(png, landmarker[0]).to_dict()
                 )
 
+        if brows:
+            saved = run_sequence(session, voice=not args.no_voice, check_camera=check_camera)
+            print(f"{saved} screenshots saved in {out_dir}", file=sys.stderr)
+            return 0
         saved = run(session, voice=not args.no_voice, check_camera=check_camera)
     left = session.remaining()
     print(f"{saved} screenshots saved in {out_dir}; {len(left)} left", file=sys.stderr)
     if left:
         print(f"Still to shoot: {', '.join(left)}", file=sys.stderr)
+    return 0
+
+
+def _cmd_calibrate_brows(args: argparse.Namespace) -> int:
+    import shutil
+
+    from face2sliders.eval.calibrate import CROP_FILE, LANDMARKS_DIR, write_brow_test
+
+    config = load_config(args.config)
+    calibration = args.calibration or config.data_dir / "tests" / "test3" / args.age_gender
+    if not (calibration / LANDMARKS_DIR / "000.face.json").is_file():
+        print(f"No calibration default shot in {calibration}", file=sys.stderr)
+        return 1
+    out_dir = args.output / args.age_gender
+    write_brow_test(args.age_gender, out_dir, calibration)
+    shutil.copy(calibration / CROP_FILE, out_dir / CROP_FILE)  # crop like the calibration
+    print(
+        f"Wrote {out_dir}. In CAS, with the calibration Sim and camera, apply the calibration's "
+        f"default face preset (f2s_cal_..._000_default), then run\n"
+        f"  uv run face2sliders calibrate shoot {out_dir}\n"
+        "Shot 000: the Sim's own brows. Then each brow style in the order CAS lists them.",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def _cmd_calibrate_brows_build(args: argparse.Namespace) -> int:
+    from face2sliders.conversion_fit.pipeline import basis_path
+    from face2sliders.eval.calibrate import (
+        build_brow_styles,
+        camera_difference,
+        format_brow_checks,
+        load_manifest,
+    )
+    from face2sliders.eval.shoot import file_name
+    from face2sliders.face_digestion.landmarks import load_landmarker
+    from face2sliders.face_digestion.main import digest
+    from face2sliders.slider_basis import load_basis
+    from face2sliders.slider_basis.brow_styles import brow_styles_path, save_brow_styles
+
+    config = load_config(args.config)
+    manifest = load_manifest(args.test_dir)
+    age_gender = manifest["age_gender"]
+    styles, checks = build_brow_styles(load_basis(basis_path(config, age_gender)), args.test_dir)
+    if not checks:
+        print("No brow style shots with landmarks: run `calibrate crop` first", file=sys.stderr)
+        return 1
+    own = next(s for s in manifest["shots"] if s["kind"] == "default")
+    shot = args.test_dir / file_name(own)
+    with load_landmarker(config.landmarker_model) as landmarker:
+        difference = camera_difference(
+            shot, args.test_dir, lambda png: digest(png, landmarker).to_dict()
+        )
+    out = save_brow_styles(styles, brow_styles_path(config.data_dir, age_gender))
+    print(format_brow_checks(checks, difference))
+    print(f"\n{len(checks)} brow styles measured; wrote {out}", file=sys.stderr)
+    return 0
+
+
+def _cmd_calibrate_validation(args: argparse.Namespace) -> int:
+    from face2sliders.conversion_fit.pipeline import fit_basis_path, fit_face
+    from face2sliders.eval.validation import VARIANTS, find_photo, write_validation
+    from face2sliders.face_digestion.landmarks import load_landmarker
+    from face2sliders.face_digestion.main import digest
+    from face2sliders.slider_basis import load_basis
+
+    config = load_config(args.config)
+    faces, photos = {}, {}
+    with load_landmarker(config.landmarker_model) as landmarker:
+        for path in args.faces:
+            name = path.name.removesuffix(".face.json").rsplit(".", 1)[0]
+            if path.name.endswith(".face.json"):
+                face = json.loads(path.read_text())
+                photo = find_photo(path)
+            else:
+                face, photo = digest(path, landmarker).to_dict(), path
+            if not face.get("ok"):
+                print(f"Not usable: {path}", file=sys.stderr)
+                return 1
+            if photo is None:
+                print(f"No photo beside {path}: pass the image instead", file=sys.stderr)
+                return 1
+            faces[name], photos[name] = face, photo
+    basis = load_basis(fit_basis_path(config, args.age_gender))
+    if not basis.flat:
+        print(f"No in-game data for {args.age_gender}: run `calibrate build`", file=sys.stderr)
+        return 1
+    fits = {
+        name: {v: fit_face(face, name, basis, config, **opts)[0] for v, opts in VARIANTS.items()}
+        for name, face in faces.items()
+    }
+    out_dir = args.output / args.age_gender
+    calibration = args.calibration or config.data_dir / "tests" / "test3" / args.age_gender
+    shots = write_validation(fits, faces, photos, basis, out_dir, args.output.name, calibration)
+    print(
+        f"{len(faces)} faces × {len(VARIANTS)} versions = {len(shots) - 1} presets, plus the "
+        f"default face (000), in {out_dir / 'presets'}. Versions are hidden behind letters; "
+        f"the key is {out_dir / 'key.json'}.\n"
+        "Copy the presets into Mods\\Packages, then: "
+        f"uv run face2sliders calibrate shoot {out_dir}",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def _cmd_calibrate_validation_sheets(args: argparse.Namespace) -> int:
+    from face2sliders.eval.validation import rating_sheets
+
+    sheets, ratings = rating_sheets(args.test_dir)
+    for path in sheets:
+        print(path)
+    print(
+        f"Rank each face's shots in {ratings} (1 = most like the person).",
+        file=sys.stderr,
+    )
+    return 0
+
+
+def _cmd_calibrate_validation_score(args: argparse.Namespace) -> int:
+    from face2sliders.eval.calibrate import load_manifest
+    from face2sliders.eval.validation import format_score, score
+
+    scores = score(args.test_dir)
+    if not scores:
+        print(f"No ranks in {args.test_dir / 'ratings.csv'} yet", file=sys.stderr)
+        return 1
+    print(format_score(scores, load_manifest(args.test_dir)["age_gender"]))
     return 0
 
 
@@ -250,21 +389,33 @@ def _cmd_calibrate_crop(args: argparse.Namespace) -> int:
     from face2sliders.face_digestion.main import digest
 
     config = load_config(args.config)
+    test_dir = args.test_dir or args.screenshots
+    from face2sliders.eval.calibrate import load_manifest
+    from face2sliders.eval.validation import crop_validation
+
+    defaults = {}
     with load_landmarker(config.landmarker_model) as landmarker:
         try:
-            report = crop_and_digest(
-                args.screenshots,
-                args.test_dir,
-                lambda png: digest(png, landmarker).to_dict(),
-                box=tuple(args.box) if args.box else None,
-            )
+            if "faces" in load_manifest(test_dir) and not args.box:  # a validation test
+                report, defaults = crop_validation(
+                    args.screenshots, test_dir, lambda png: digest(png, landmarker).to_dict()
+                )
+            else:
+                report = crop_and_digest(
+                    args.screenshots,
+                    test_dir,
+                    lambda png: digest(png, landmarker).to_dict(),
+                    box=tuple(args.box) if args.box else None,
+                )
         except (FileNotFoundError, ValueError) as e:
             print(e, file=sys.stderr)
             return 1
+    if defaults:
+        print(f"Each face's own default shot: {', '.join(defaults)}", file=sys.stderr)
     left, top, right, bottom = report.box
     print(
         f"Crop box {report.box} ({right - left} × {bottom - top} px); "
-        f"landmarks in {args.test_dir / LANDMARKS_DIR}",
+        f"landmarks in {test_dir / LANDMARKS_DIR}",
         file=sys.stderr,
     )
     if report.missing:
@@ -385,8 +536,8 @@ def main(argv: list[str] | None = None) -> int:
         "--basis",
         type=Path,
         default=None,
-        help="default: data/basis/<age-gender>.npz; data/basis/<age-gender>.game.npz is the "
-        "one measured in game (`calibrate build`)",
+        help="default: data/basis/<age-gender>.game.npz, measured in game (`calibrate build`), "
+        "when it exists, else data/basis/<age-gender>.npz, from the 3D head model",
     )
     fit.add_argument(
         "--strategy",
@@ -426,6 +577,19 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help=f"leave out slider halves moving the face less than this, mm (default "
         f"{defaults.NOISE_MM} for a game basis: its measurement noise; 0 for a mesh basis)",
+    )
+    fit.add_argument(
+        "--strength",
+        type=float,
+        default=None,
+        help="multiply every fitted slider value by this (default: 0.5 for young adult male, "
+        "after test 5; 1 otherwise)",
+    )
+    fit.add_argument(
+        "--cap",
+        type=int,
+        default=None,
+        help="keep every slider within ±this MasterController value, e.g. 128 (default: none)",
     )
     fit.add_argument("-o", "--out", dest="output", type=Path, default=None, help="output JSON")
     fit.add_argument(
@@ -489,16 +653,72 @@ def main(argv: list[str] | None = None) -> int:
         "--output",
         type=Path,
         default=None,
-        help="default: the same folder under <test>_ss, e.g. test3_ss/young_adult_female",
+        help="where to save the screenshots (default: test_dir)",
     )
     shoot.add_argument(
         "--no-voice", action="store_true", help="a short sound instead of the spoken number"
     )
     shoot.set_defaults(func=_cmd_calibrate_shoot)
 
+    validation = cal.add_parser(
+        "validation",
+        help="presets of several faces, each at full, ¾, ½ strength and capped at ±128, under "
+        "hidden letters, for a blind by-eye rating",
+    )
+    validation.add_argument(
+        "faces", type=Path, nargs="+", help="photos, or .face.json files with the photo beside"
+    )
+    validation.add_argument("--age-gender", default=defaults.AGE_GENDER, choices=AGE_GENDERS)
+    validation.add_argument(
+        "-o", "--output", type=Path, required=True, help="test folder, e.g. data/tests/validation1"
+    )
+    validation.add_argument(
+        "--calibration",
+        type=Path,
+        default=None,
+        help="calibration folder (default: data/tests/test3/<age-gender>)",
+    )
+    validation.set_defaults(func=_cmd_calibrate_validation)
+    sheets = cal.add_parser(
+        "validation-sheets",
+        help="one picture per face (photo, then shots A–D, then the photo over each) and "
+        "ratings.csv",
+    )
+    sheets.add_argument("test_dir", type=Path, help="the validation's age-and-gender folder")
+    sheets.set_defaults(func=_cmd_calibrate_validation_sheets)
+    scoring = cal.add_parser("validation-score", help="unblind ratings.csv and total the ranks")
+    scoring.add_argument("test_dir", type=Path, help="the validation's age-and-gender folder")
+    scoring.set_defaults(func=_cmd_calibrate_validation_score)
+
+    brows = cal.add_parser(
+        "brows", help="set up a brow style run: the default face shot with each brow style"
+    )
+    brows.add_argument("--age-gender", default=defaults.AGE_GENDER, choices=AGE_GENDERS)
+    brows.add_argument(
+        "-o", "--output", type=Path, required=True, help="test folder, e.g. data/tests/brows"
+    )
+    brows.add_argument(
+        "--calibration",
+        type=Path,
+        default=None,
+        help="calibration folder (default: data/tests/test3/<age-gender>)",
+    )
+    brows.set_defaults(func=_cmd_calibrate_brows)
+
+    brows_build = cal.add_parser(
+        "brows-build", help="measure each brow style's landmark move (after shoot and crop)"
+    )
+    brows_build.add_argument("test_dir", type=Path, help="the brow run's age-and-gender folder")
+    brows_build.set_defaults(func=_cmd_calibrate_brows_build)
+
     crop = cal.add_parser("crop", help="crop one Sim's CAS screenshots and save their landmarks")
     crop.add_argument("screenshots", type=Path, help="folder of screenshots named 000.png, …")
-    crop.add_argument("test_dir", type=Path, help="the age-and-gender folder holding manifest.json")
+    crop.add_argument(
+        "test_dir",
+        type=Path,
+        nargs="?",
+        help="the age-and-gender folder holding manifest.json (default: the screenshots folder)",
+    )
     crop.add_argument(
         "--box",
         type=int,

@@ -169,7 +169,7 @@ def test_server_saves_preset_package(tmp_path: Path) -> None:
 
     blends = [
         {"amount": 0.5, "instance": "18224125503436700341"},
-        {"amount": -0.25, "instance": "7"},
+        {"amount": 0.25, "instance": "7"},
     ]
     try:
         with post({"name": "f2s_me_nose", "region": "Nose", "blends": blends}) as res:
@@ -182,6 +182,7 @@ def test_server_saves_preset_package(tmp_path: Path) -> None:
             {"name": "ok", "region": "Ears", "blends": blends},
             {"name": "ok", "region": "Nose", "blends": []},
             {"name": "ok", "region": "Nose", "blends": [{"amount": 1, "instance": "-1"}]},
+            {"name": "ok", "region": "Nose", "blends": [{"amount": -0.25, "instance": "7"}]},
         ):
             with pytest.raises(urllib.error.HTTPError) as err:
                 post(bad)
@@ -197,7 +198,7 @@ def test_server_saves_preset_package(tmp_path: Path) -> None:
     expected = cbln_bytes(
         "f2s_me_nose",
         NOSE,
-        [(0.5, ResourceKey(face, 0, 18224125503436700341)), (-0.25, ResourceKey(face, 0, 7))],
+        [(0.5, ResourceKey(face, 0, 18224125503436700341)), (0.25, ResourceKey(face, 0, 7))],
     )
     assert read_resource(tmp_path / "out.package", index[key]) == expected
 

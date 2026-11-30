@@ -3,13 +3,17 @@
 Serves ``html/`` and answers ``POST /api/analyze?age_gender=…&name=…`` (raw image bytes in the
 body) with the photo's ``FaceDigest`` as JSON. For a usable photo it adds ``result``: the same
 JSON result that ``face2sliders fit <photo> --age-gender …`` writes, or ``result_error`` when
-there is no slider basis for that age and gender. It listens on 127.0.0.1 only, so photos never
-leave the machine.
+there is no slider basis for that age and gender. Like the command, it fits with the slider
+effects measured in game (``calibrate build``) when they exist, else the 3D head model's. With
+a result comes ``holdout_mm``, the overfitting check the page shows: the error on the
+``CHECK_HOLDOUT`` share of landmarks hidden from a second fit, whose sliders are not used. It
+listens on 127.0.0.1 only, so photos never leave the machine.
 
 ``POST /api/preset`` (JSON body ``{"name", "region", "blends": [{"amount", "instance"}],
 "thumbnail"}``) answers with a ready face preset ``.package`` for the user to copy into
 ``Mods\\Packages``, built by ``export.package`` like ``face2sliders fit --package``. ``instance``
-is a decimal string, since JavaScript numbers can't hold 64-bit IDs. ``thumbnail`` is optional:
+is a decimal string, since JavaScript numbers can't hold 64-bit IDs. ``amount`` is 0 or more: a
+slider's negative side is its own FACE part. ``thumbnail`` is optional:
 a base64 256 px square PNG, which the package carries at every size the game reads, so CAS shows
 it in place of a rendered face.
 """
@@ -36,6 +40,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 MAX_PRESET_BYTES = 1024 * 1024  # the blends plus a 256 px thumbnail PNG
 MAX_BLENDS = 256
 PRESET_NAME = re.compile(r"[A-Za-z0-9_ -]{1,80}")  # also the download's file name
+CHECK_HOLDOUT = 0.3  # share of landmarks hidden for ``holdout_mm`` (as in notes/goal6_fit.md)
 
 
 class StudioHandler(SimpleHTTPRequestHandler):
@@ -71,11 +76,11 @@ class StudioHandler(SimpleHTTPRequestHandler):
         self._json(200, face)
 
     def _fit(self, face: dict, photo: str, age_gender: str) -> dict:
-        from face2sliders.conversion_fit.pipeline import basis_path, fit_face
+        from face2sliders.conversion_fit.pipeline import fit_basis_path, fit_face
         from face2sliders.slider_basis import load_basis
 
         if age_gender not in self.bases:
-            path = basis_path(self.config, age_gender)
+            path = fit_basis_path(self.config, age_gender)  # measured in game, if built
             if not path.is_file():
                 label = age_gender.replace("_", " ")
                 return {
@@ -84,8 +89,14 @@ class StudioHandler(SimpleHTTPRequestHandler):
                     f"“uv run face2sliders convert --age-gender {age_gender}”.",
                 }
             self.bases[age_gender] = load_basis(path)
-        result, _ = fit_face(face, photo, self.bases[age_gender], self.config)
-        return {"result": result, "result_error": None}
+        basis = self.bases[age_gender]
+        result, _ = fit_face(face, photo, basis, self.config)
+        check, _ = fit_face(face, photo, basis, self.config, holdout=CHECK_HOLDOUT)
+        return {
+            "result": result,
+            "holdout_mm": check["fit"]["rms_holdout_mm"],
+            "result_error": None,
+        }
 
     def _preset(self) -> None:
         from face2sliders.export.fpe_xml import reset_amount
@@ -111,7 +122,7 @@ class StudioHandler(SimpleHTTPRequestHandler):
             blends = []
             for b in raw:
                 amount, instance = float(b["amount"]), int(str(b["instance"]))
-                if not math.isfinite(amount) or not 0 <= instance < 2**64:
+                if not math.isfinite(amount) or amount < 0 or not 0 <= instance < 2**64:
                     raise ValueError("bad blend")
                 # The page lists unused parts at 0, which the game would skip.
                 blends.append((reset_amount(amount), ResourceKey(FACE_TYPE, 0, instance)))

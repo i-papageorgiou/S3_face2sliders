@@ -416,7 +416,7 @@
 
       <div class="stage-foot">
         <span class="stat">Landmark fit error <b id="statErr">–</b></span>
-        <span class="stat">Held-out error <b id="statHeld">–</b></span>
+        <span class="stat" title="Error on face points hidden from a second, check fit. Far above the fit error means the sliders may be fitting noise.">Held-out error <b id="statHeld">–</b></span>
       </div>
     </section>
 
@@ -452,7 +452,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- Bump ?v= when sims3.js changes: the local server sends no cache rules, so browsers reuse old copies. -->
-  <script src="sims3.js?v=3"></script>
+  <script src="sims3.js?v=4"></script>
   <script>
     const ICONS = {
       face: '<circle cx="12" cy="11" r="7"/><path d="M8 20h8"/>',
@@ -478,6 +478,7 @@
       weights: {}, // slider id → fitted FACE weight, as in the JSON result
       multiplier: 1, // MasterController Slider Multiple the fit used
       fit: null, // the result's fit summary (landmark error before and after)
+      holdout: null, // mm, error on landmarks hidden from a second, check fit
       waiting: null, // { title, text } shown in place of the list
       analyzed: false,
       rejected: false, // the last photo failed the checks
@@ -515,7 +516,15 @@
       ).join("");
     }
 
+    // The landmark errors under the portrait; "–" until a fit is shown.
+    function renderStats() {
+      const mm = (v) => (v == null ? "–" : `${v} mm`);
+      $("statErr").textContent = mm(state.fit?.rms_fit_mm);
+      $("statHeld").textContent = mm(state.holdout);
+    }
+
     function renderList() {
+      renderStats();
       const p = currentPreset();
       const items = presetSliders(p);
       $("panelName").textContent = `${p.label} preset`;
@@ -531,7 +540,7 @@
       const max = Math.round(256 * state.multiplier);
       const end = String(state.multiplier);
       const note = state.fit
-        ? `First version of the fit, not checked in game yet · landmark error ${state.fit.rms_start_mm} → ${state.fit.rms_fit_mm} mm`
+        ? `${state.fit.basis === "game" ? "Fitted to slider effects measured in game" : "Fitted to the 3D head model, not checked in game"} · landmark error ${state.fit.rms_start_mm} → ${state.fit.rms_fit_mm} mm`
         : "";
       $("list").innerHTML = (note ? `<p class="sample-note">${note}</p>` : "") + items
         .map((s) => {
@@ -595,6 +604,7 @@
       F2S.SLIDERS.forEach((s) => (state.values[s.id] = 0));
       state.weights = {};
       state.fit = null;
+      state.holdout = null;
     }
 
     function clearResult() {
@@ -805,6 +815,7 @@
       });
       state.multiplier = result.result.masterController_multiplier;
       state.fit = result.result.fit;
+      state.holdout = result.holdout_mm;
       state.analyzed = true;
       setStatus(`Found your face (${result.landmarks.length} points) and fitted ${fitted.length} sliders.`);
       renderList();
@@ -819,9 +830,9 @@
 
     // One package with one Head preset holding every moved slider from all tabs, exactly like
     // `face2sliders fit --package`: the game applies every slider in a preset whatever its
-    // region, so one click in Head & Ears sets the whole face. Each slider becomes one
-    // (amount, FACE instance) pair. A negative value goes to the opposite FACE resource, or stays
-    // negative on the only one. Instances stay strings: they are 64-bit.
+    // region, so one click in Head & Ears sets the whole face. Each FACE part becomes one
+    // (amount, FACE instance) pair, never negative: a negative value goes to the slider's `down`
+    // part. Instances stay strings: they are 64-bit.
     // Every face part goes in, unmoved ones at 0: the game sets each part a preset lists and
     // leaves the rest of the face as it was, so a preset of only the moved sliders would depend
     // on the face it is applied to.
@@ -830,12 +841,11 @@
         .filter((s) => s.up)
         .flatMap((s) => {
           const v = state.values[s.id];
-          const active = v < 0 && s.down ? s.down : s.up;
-          return [s.up, s.down].filter(Boolean).map((part) => {
-            if (!v || part !== active) return { amount: 0, instance: part.instance };
-            const amount = s.down || v > 0 ? weightOf(s.id) : -weightOf(s.id);
-            return { amount, instance: part.instance };
-          });
+          const active = v < 0 ? s.down : s.up;
+          return [s.up, s.down].filter(Boolean).map((part) => ({
+            amount: v && part === active ? weightOf(s.id) : 0,
+            instance: part.instance,
+          }));
         });
     }
 

@@ -19,9 +19,25 @@ Three options shape what "close" means:
 - ``min_effect`` leaves out every half that moves the landmarks less than that (RMS, mm, at
   full strength). For a game basis that is the measurement noise of one screenshot: a half
   whose measured effect is within it would fit noise. They are listed in ``below_noise``.
+- ``strength`` multiplies the fitted weights before anything is reported, so the errors and
+  impacts describe the face actually made (``conversion_fit.STRENGTH`` per age and gender).
+- ``cap`` is the largest weight reported, after ``strength`` (0.5 = ±128 in MasterController):
+  it lowers the solver's upper bound to ``cap / strength``. Unlike ``strength`` it is part of the
+  fit: other sliders take up what the capped ones can't do, so sliders under the cap can change
+  too. A fit already within the cap is unchanged.
+
+``nuisance`` holds target movements that are not face shape, such as the camera terms of
+``align.camera_directions``: movement c_k of nuisance k explains part of the target without any
+slider. They are solved for beside the weights, with their own penalty p_k:
+
+    minimise ‖A w + N c − b‖² + l1 Σ w + l2 ‖w‖² + Σ p_k c_k²
+
+c has a closed form for any w, so it is folded out of A and b before the slider solve, and
+reported in ``FitResult.nuisance``.
 
 Reported errors (``rms_*``, ``impact``) are plain 3D distances, unweighted, so runs with
-different options compare.
+different options compare. With ``nuisance``, ``rms_fit`` and ``rms_holdout`` are what is left
+after both the sliders and the fitted nuisance movement.
 
 Every allowed slider takes part, so the fit gets as close to the photo as the sliders can. The
 l1 penalty keeps a slider at 0 when it would barely help.
@@ -58,6 +74,7 @@ class FitResult:
     rms_fit: float  # mm, after the fit, on the landmarks the fit saw
     rms_holdout: float | None  # mm, after the fit, on landmarks hidden from it
     below_noise: list[int] = field(default_factory=list)  # halves left out by ``min_effect``
+    nuisance: np.ndarray | None = None  # (K,) fitted amount of each nuisance movement
 
 
 def region_weights(valid: np.ndarray, rest: float = REST_WEIGHT) -> np.ndarray:
@@ -83,6 +100,21 @@ def half_effects(basis: SliderBasis) -> np.ndarray:
     return np.sqrt((d**2).sum(2).mean(1))
 
 
+def _columns(
+    moves: np.ndarray,
+    landmarks: np.ndarray,
+    depth: float = 1.0,
+    weights: np.ndarray | None = None,
+) -> np.ndarray:
+    """(3L, M) from M movements (M, 478, 3) for the given landmark rows, in mm, z scaled by
+    ``depth`` and each landmark's rows by √weight (so its squared error counts ``weight``
+    times)."""
+    d = moves[:, landmarks] * (np.array([1.0, 1.0, depth]) * MM)
+    if weights is not None:
+        d = d * np.sqrt(weights[landmarks])[:, None]
+    return d.reshape(len(moves), -1).T
+
+
 def _system(
     basis: SliderBasis,
     target: np.ndarray,
@@ -90,15 +122,26 @@ def _system(
     depth: float = 1.0,
     weights: np.ndarray | None = None,
 ):
-    """A (3L, S) and b (3L,) for the given landmark rows, in mm, z scaled by ``depth`` and each
-    landmark's rows by √weight (so its squared error counts ``weight`` times)."""
-    scale = np.array([1.0, 1.0, depth]) * MM
-    d = basis.deltas[:, landmarks] * scale
-    r = (target - basis.base)[landmarks] * scale
-    if weights is not None:
-        root = np.sqrt(weights[landmarks])[:, None]
-        d, r = d * root, r * root
-    return d.reshape(len(basis.deltas), -1).T, r.ravel()
+    """A (3L, S) and b (3L,), the slider and target movements as ``_columns``."""
+    b = _columns((target - basis.base)[None], landmarks, depth, weights)[:, 0]
+    return _columns(basis.deltas, landmarks, depth, weights), b
+
+
+def _fold_out(a: np.ndarray, b: np.ndarray, n: np.ndarray, penalty: np.ndarray):
+    """A and b with the best nuisance amounts c folded in, and c as a function of the weights.
+
+    The penalty goes in as extra rows √p_k c_k = 0. Removing from both sides everything the
+    nuisance columns (3L + K, K) can explain leaves a plain problem in the weights alone.
+    """
+    k = n.shape[1]
+    q, r = np.linalg.qr(np.vstack([n, np.diag(np.sqrt(penalty))]))
+    a_all = np.vstack([a, np.zeros((k, a.shape[1]))])
+    b_all = np.r_[b, np.zeros(k)]
+
+    def amounts(weights: np.ndarray) -> np.ndarray:
+        return solve_triangular(r, q.T @ (b_all - a_all @ weights))
+
+    return a_all - q @ (q.T @ a_all), b_all - q @ (q.T @ b_all), amounts
 
 
 def _rms(residual: np.ndarray, n_landmarks: int) -> float:
@@ -195,13 +238,19 @@ def fit(
     depth_weight: float = 1.0,
     balance: bool = False,
     min_effect: float = 0.0,
+    strength: float = 1.0,
+    cap: float | None = None,
+    nuisance: np.ndarray | None = None,
+    nuisance_penalty: np.ndarray | None = None,
 ) -> FitResult:
     """Slider weights that move the base head towards ``target`` (478, 3) at the landmarks.
 
     ``holdout`` hides that share of the landmarks from the fit and reports the error on them,
     to show whether extra sliders fit the face or just noise. Sliders named in ``exclude`` are
-    never used; their weights stay 0. ``depth_weight``, ``balance`` and ``min_effect`` are
-    described at the top of this module.
+    never used; their weights stay 0. ``depth_weight``, ``balance``, ``min_effect``,
+    ``strength``, ``cap`` and ``nuisance`` (K, 478, 3; metres of target movement per unit) are
+    described at the top of this module. ``nuisance_penalty`` (K,) is in mm² per unit², and
+    must be above 0.
     """
     if l1 > 0 and l2 <= 0:
         raise ValueError("The l1 penalty needs l2 > 0 (it keeps the problem well-posed).")
@@ -212,7 +261,17 @@ def fit(
         hidden[rng.choice(len(landmarks), round(holdout * len(landmarks)), replace=False)] = True
     seen = landmarks[~hidden]
     rows = region_weights(basis.valid) if balance else None
-    problem = _Problem(*_system(basis, target, seen, depth_weight, rows), multiplier, l1, l2)
+    bound = multiplier
+    if cap is not None and strength > 0:
+        bound = min(multiplier, cap / strength)  # so that weight × strength stays within the cap
+    a_fit, b_fit = _system(basis, target, seen, depth_weight, rows)
+    if nuisance is not None:
+        if nuisance_penalty is None or np.any(np.asarray(nuisance_penalty) <= 0):
+            raise ValueError("Every nuisance movement needs a penalty above 0.")
+        a_fit, b_fit, amounts = _fold_out(
+            a_fit, b_fit, _columns(nuisance, seen, depth_weight, rows), np.asarray(nuisance_penalty)
+        )
+    problem = _Problem(a_fit, b_fit, bound, l1, l2)
 
     weak = half_effects(basis) < min_effect
     pairs = []
@@ -221,18 +280,23 @@ def fit(
         if kept and basis.sliders[halves[0]] not in exclude:
             pairs.append(kept)
     weights, _ = _fit_set(problem, list(range(len(pairs))), pairs, basis.directions)
+    # The nuisance amounts describe the photo, so they come from the weights as fitted.
+    found = None if nuisance is None else amounts(weights)
+    weights = weights * strength
 
-    a, b = _system(basis, target, seen)
+    def error(ids: np.ndarray) -> float:
+        a, b = _system(basis, target, ids)
+        if found is not None:
+            b = b - _columns(nuisance, ids) @ found
+        return _rms(a @ weights - b, len(ids))
+
     a_all, b_all = _system(basis, target, landmarks)
-    rms_holdout = None
-    if hidden.any():
-        a_h, b_h = _system(basis, target, landmarks[hidden])
-        rms_holdout = _rms(a_h @ weights - b_h, hidden.sum())
     return FitResult(
         weights=weights,
         impact=_impact(a_all, weights, len(landmarks)),
         rms_start=_rms(b_all, len(landmarks)),
-        rms_fit=_rms(a @ weights - b, len(seen)),
-        rms_holdout=rms_holdout,
+        rms_fit=error(seen),
+        rms_holdout=error(landmarks[hidden]) if hidden.any() else None,
         below_noise=[i for i in np.flatnonzero(weak) if basis.sliders[i] not in exclude],
+        nuisance=found,
     )

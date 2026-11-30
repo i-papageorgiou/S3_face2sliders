@@ -169,7 +169,7 @@ Rules from the reader code:
 - **Order matters.** The preset `Name` must come before the first `FaceBlend`. Any `Name` after that is read as a slider label.
 - **`Region`** must be exactly `Head`, `Eyes`, `Nose` or `Mouth`. `Head` becomes preset type Face (640). Any other text is silently ignored, and the preset keeps the default type, Eyes.
 - **`Type`, `Group` and `Instance` are decimal integers, not hex.** `Type` is always 56144010 (`0x0358B08A`, FACE).
-- **`Amount`** is the stored weight (section 7), written with a `.` decimal point. For a two-resource bidirectional slider, it is the positive amount on the active direction's FACE resource. For a single-resource one such as NoseNostrilScale, it may be negative (section 6).
+- **`Amount`** is the stored weight (section 7), written with a `.` decimal point. For a two-resource bidirectional slider, it is the positive amount on the active direction's FACE resource. face2sliders never writes a negative amount (section 6).
 - The slider `Name` is only a label in the editor. The game uses the key.
 - Batch Convert writes `<file name>.compblend` next to each XML, or `S3_051DF2DD_00000000_<FNV64 of preset name>%%+CBLN.compblend` in s3pe mode.
 
@@ -208,8 +208,10 @@ What this means:
 
 From the [Face Preset Editor guide](https://modthesims.info/d/664206):
 - Most sliders are built from **two FACE resources** that each take positive values, one per direction. Example: Nose Scale is NoseScaleUp plus NoseScaleDown. A Nose Scale of −0.5 is stored as NoseScaleDown = 0.5.
-- **Exception:** NoseNostrilScale is bidirectional but has one FACE resource, which takes negative values directly.
+- **Exception, per the guide:** NoseNostrilScale is bidirectional but has one FACE resource, which takes negative values directly. face2sliders does not follow this (see below).
 - In s3pe's FBLN preview, the top FACE resource is the right side of the slider (MasterController 1 to 256) and the bottom one is the left side (−1 to −256).
+
+**Project assumption (2026-11-30): a slider with one FACE resource is one-way**, from 0 upwards. The fit, calibration, presets and CAS Studio never give it a negative value. Not checked in game. In the young adult data this covers 14 sliders with an in-game slider: FaceProfileOut, ChinDepth, BrowCurve, BrowRotate, EyeRotation, NoseBridgeHeight, NoseBridgeRotate, NoseTipRotate, NoseNostrilDefinition, NoseNostrilScale, LowerLipShape, MouthCornersRotate, EarsRotateY and EarsBig (besides those already listed as one-way in `html/sims3.js`). EyeShape is not one of them: it has two FACE resources, though only EyesAsian moves the young adult head.
 
 The FBLN binary layout is undocumented. Reverse-engineering it is needed to pair FACE resources automatically (Goal 1/3).
 

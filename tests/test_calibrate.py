@@ -312,3 +312,46 @@ def test_partly_drawn_shots_are_left_out(tmp_path):
     assert report.half_drawn == ["001"]
     assert not (folder / "landmarks" / "001.face.json").exists()
     assert (folder / "landmarks" / "002.face.json").is_file()
+
+
+def test_brow_styles_measure_the_move_from_the_own_brows(tmp_path):
+    from face2sliders.slider_basis.regions import REGIONS
+
+    rng = np.random.default_rng(4)
+    basis = fake_male(rng)
+    model0 = basis.base[:, :2].copy()
+    angle, scale, shift = 0.1, 4000.0, np.array([800.0, -400.0])
+    rot = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+
+    def save(folder: Path, sid: str, points: np.ndarray) -> None:
+        (folder / "landmarks").mkdir(parents=True, exist_ok=True)
+        path = folder / "landmarks" / f"{sid}.face.json"
+        path.write_text(json.dumps(_digest(scale * points @ rot.T + shift)))
+
+    calibration = tmp_path / "test3" / YM
+    save(calibration, "000", model0)
+    folder = tmp_path / "brows" / YM
+    calibrate.write_brow_test(YM, folder, calibration)
+    brows = list(REGIONS["eyebrows"])
+    lift = np.zeros_like(model0)
+    lift[brows, 1] = 0.001  # this style draws the brows 1 mm higher
+    manifest = calibrate.load_manifest(folder)
+    manifest["shots"] = [calibrate.brow_shot(YM, n) for n in range(3)]
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    save(folder, "000", model0)
+    save(folder, "001", model0 + lift)
+    save(folder, "002", model0)  # the same as the own brows
+
+    styles, checks = calibrate.build_brow_styles(basis, folder)
+    assert styles.labels == ["brow 1", "brow 2"] and styles.age_gender == YM
+    valid = styles.valid
+    np.testing.assert_allclose(styles.offsets[0][valid], lift[valid], atol=1e-9)
+    np.testing.assert_allclose(styles.offsets[1][valid], 0, atol=1e-9)
+    assert checks[0].brows_mm == pytest.approx(1.0) and checks[0].eyes_mm == pytest.approx(0)
+    assert checks[0].brows_pct > 0 and checks[1].all_pct == pytest.approx(0, abs=1e-6)
+
+    from face2sliders.slider_basis.brow_styles import load_brow_styles, save_brow_styles
+
+    back = load_brow_styles(save_brow_styles(styles, tmp_path / "b.npz"))
+    assert back.labels == styles.labels
+    np.testing.assert_array_equal(back.offsets, styles.offsets)
