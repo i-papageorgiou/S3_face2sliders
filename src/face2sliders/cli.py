@@ -99,6 +99,9 @@ def _cmd_fit(args: argparse.Namespace) -> int:
     if args.camera and not basis.flat:
         print("--camera needs a game basis (`calibrate build`).", file=sys.stderr)
         return 1
+    if args.tilt and not basis.flat:
+        print("--tilt needs a game basis (`calibrate build`).", file=sys.stderr)
+        return 1
     out, result = fit_face(
         face,
         args.face.name,
@@ -114,6 +117,7 @@ def _cmd_fit(args: argparse.Namespace) -> int:
         strength=args.strength,
         cap=None if args.cap is None else args.cap / 256,
         camera=args.camera,
+        tilt_deg=args.tilt,
     )
     write_result(out, args.output)
     # Preset name from the photo's name: "example1.face.json" → "f2s_example1". The name sets the
@@ -134,8 +138,9 @@ def _cmd_fit(args: argparse.Namespace) -> int:
         summary += f" (held-out landmarks: {result.rms_holdout:.2f} mm)"
     if found := out["fit"].get("camera"):
         summary += (
-            f"\nPhoto against the game's camera: chin up {found['up_deg']:+.1f}°, turned right "
-            f"{found['right_deg']:+.1f}°, closeness {found['closeness']:+.2f}"
+            f"\nPhoto against the game's camera: chin raised relative to the game's view "
+            f"{found['up_deg']:+.1f}°, turned right {found['right_deg']:+.1f}°, closeness "
+            f"{found['closeness']:+.2f}"
         )
     for path in (args.output, args.fpe_xml, args.package):
         if path:
@@ -375,16 +380,21 @@ def _cmd_calibrate_validation(args: argparse.Namespace) -> int:
     out_dir = args.output / args.age_gender
     calibration = args.calibration or config.data_dir / "tests" / "test3" / args.age_gender
     # predicted.json is for reference only: one basis for every version (see PREDICTED_NOTE).
-    shots = write_validation(
-        fits,
-        faces,
-        photos,
-        bases.get("cleaned", bases["raw"]),
-        out_dir,
-        args.output.name,
-        calibration,
-        seed=args.set - 1,  # another order of letters than the earlier round's
-    )
+    try:
+        shots = write_validation(
+            fits,
+            faces,
+            photos,
+            bases.get("cleaned", bases["raw"]),
+            out_dir,
+            args.output.name,
+            calibration,
+            # By default another order of letters for each set of versions.
+            seed=args.set - 1 if args.seed is None else args.seed,
+        )
+    except ValueError as e:  # a folder with ranks in it
+        print(e, file=sys.stderr)
+        return 1
     print(
         f"{len(faces)} faces × {len(versions)} versions = {len(shots) - 1} presets, plus the "
         f"default face (000), in {out_dir / 'presets'}. Versions are hidden behind letters; "
@@ -679,8 +689,15 @@ def main(argv: list[str] | None = None) -> int:
         "--strength",
         type=float,
         default=None,
-        help="multiply every fitted slider value by this (default: 0.5 for young adult male, "
-        "after test 5; 1 otherwise)",
+        help="multiply every fitted slider value by this (default: 0.5 for young adult female "
+        "and male; 1 otherwise)",
+    )
+    fit.add_argument(
+        "--tilt",
+        type=float,
+        default=defaults.TILT_DEG,
+        help="tip the photo's head nose-down by this many degrees before fitting, towards the "
+        "game's view (needs a game basis; default 0)",
     )
     fit.add_argument(
         "--cap",
@@ -769,10 +786,18 @@ def main(argv: list[str] | None = None) -> int:
         "--set",
         type=int,
         default=1,
-        choices=[1, 2],
+        choices=[1, 2, 3],
         help="1: full, ¾, ½ strength and capped at ±128 (default); 2: round 1's half strength "
         "against camera terms at penalties 15 and 30, on the game data as measured and cleaned, "
-        "and their 2D line-up alone at 15",
+        "and their 2D line-up alone at 15; 3: half strength with the photo tipped nose-down by "
+        "0, 3, 6 and 9 degrees",
+    )
+    validation.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="shuffles the hidden letters; give a new number to keep a rerun blind when an earlier "
+        "key has been seen (default: set by --set)",
     )
     validation.add_argument("--age-gender", default=defaults.AGE_GENDER, choices=AGE_GENDERS)
     validation.add_argument(

@@ -54,7 +54,7 @@ How will "this looks like the person" be measured?
 
 ### Round trip (2026-11-30)
 
-The handoff's round-trip test, run for the first time on shots already taken: `face2sliders calibrate round-trip <test folder>` ([eval/round_trip.py](../src/face2sliders/eval/round_trip.py)). All fits at full strength. "Old" is today's fit (data as measured, no camera terms, l2 = 1); the others use camera terms.
+The handoff's round-trip test, run for the first time on shots already taken: `face2sliders calibrate round-trip <test folder>` ([eval/round_trip.py](../src/face2sliders/eval/round_trip.py)). All fits at full strength, without photo tilt. "Old" is data as measured, no camera terms, l2 = 1; the others use camera terms.
 
 **Single sliders**: the half-strength checks of test 3 (calibration Sim and camera, not used to build the slider data), share of the value recovered (1 = all of it):
 

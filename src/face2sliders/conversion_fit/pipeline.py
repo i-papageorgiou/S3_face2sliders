@@ -20,6 +20,7 @@ from face2sliders.conversion_fit import (
     NOISE_MM,
     STRATEGY,
     STRENGTH,
+    TILT_DEG,
 )
 from face2sliders.conversion_fit.align import (
     CAMERA_TERMS,
@@ -28,6 +29,7 @@ from face2sliders.conversion_fit.align import (
     align_raw_2d,
     camera_directions,
     photo_points,
+    tilt_points,
 )
 from face2sliders.conversion_fit.fit import FitResult, fit
 from face2sliders.conversion_fit.mapping import FIXED_SLIDERS, fixed_weights
@@ -62,8 +64,8 @@ def cleaned_basis_path(config: Config, age_gender: str) -> Path | None:
 def fit_basis_path(config: Config, age_gender: str) -> Path:
     """The basis a fit uses unless told otherwise: the game basis as measured when it exists,
     else the mesh basis. In game (test 4) the game basis cut the error to the photo by 72% and
-    the mesh basis made it worse (notes/goal6_fit.md). The cleaned game basis stays opt-in until
-    blind round 2 is ranked."""
+    the mesh basis made it worse (notes/goal6_fit.md). The cleaned game basis stays opt-in: no
+    cleaned version won blind round 2."""
     for path in (raw_game_basis_path(config, age_gender), game_basis_path(config, age_gender)):
         if path.is_file():
             return path
@@ -86,6 +88,7 @@ def fit_face(
     cap: float | None = None,
     camera: bool = CAMERA,
     camera_penalty: dict[str, float] | None = None,
+    tilt_deg: float = TILT_DEG,
 ) -> tuple[dict, FitResult]:
     """The ``result_dict`` for a usable digest (``face["ok"]`` true), and the raw fit.
 
@@ -95,7 +98,9 @@ def fit_face(
     in the result, after ``strength``; 0.5 = ±128) is off by default. ``camera`` also solves for
     the photo's head turn, camera distance and 2D line-up (``align.camera_directions``), reported
     under ``fit.camera``; it needs a game basis. ``camera_penalty`` replaces entries of
-    ``CAMERA_PENALTY``: a very large one holds that term at 0.
+    ``CAMERA_PENALTY``: a very large one holds that term at 0. ``tilt_deg`` first tips the
+    photo's head nose-down by that many degrees (``align.tilt_points``); it needs a game basis
+    and is for photos, not game screenshots.
     """
     if camera and not basis.flat:
         raise ValueError("The camera terms need a game basis (`calibrate build`).")
@@ -103,7 +108,12 @@ def fit_face(
         raise ValueError("camera_penalty needs camera=True.")
     if unknown := set(camera_penalty or {}) - set(CAMERA_TERMS):
         raise ValueError(f"Unknown camera terms: {sorted(unknown)}")
+    if tilt_deg and not basis.flat:
+        raise ValueError("The photo tilt needs a game basis (`calibrate build`).")
     points = photo_points(face)
+    if tilt_deg:
+        canonical, _ = canonical_face(config.landmarker_model)
+        points = tilt_points(points, canonical, tilt_deg)
     if depth_weight is None:
         depth_weight = 0.0 if basis.flat else DEPTH_WEIGHT
     if min_effect is None:
@@ -150,6 +160,7 @@ def fit_face(
         "min_effect_mm": min_effect,
         "strength": strength,
         "cap": cap,
+        "tilt_deg": tilt_deg,
     }
     out = result_dict(result, basis, photo, config.mastercontroller_multiplier, strategy, settings)
     return out, result

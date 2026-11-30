@@ -32,7 +32,11 @@ Usage::
     # rank the shots in ratings.csv, then
     uv run face2sliders calibrate validation-score data/tests/validation1/young_adult_male
 
-Round 2 is the same with ``--set 2`` and its own folder (``data/tests/validationF2``).
+Later rounds are the same with ``--set 2`` or ``--set 3`` and their own folder
+(``data/tests/validationF2``, ``validationF3``).
+
+To keep a round blind, don't print ``key.json`` (in a check script either) before it is ranked;
+if it has been seen, rebuild with another ``--seed`` before shooting.
 """
 
 from __future__ import annotations
@@ -92,8 +96,8 @@ VARIANTS = {
 # camera terms' free 2D line-up only, with head turn and closeness held at 0, to tell which part
 # of them a win comes from. Every setting is given, so that the versions stay the same if the
 # defaults change.
-_RAW = {"data": "raw", "min_effect": NOISE_MM}
-_CLEANED = {"data": "cleaned", "min_effect": NOISE_MM_CLEANED}
+_RAW = {"data": "raw", "min_effect": NOISE_MM, "tilt_deg": 0.0}
+_CLEANED = {"data": "cleaned", "min_effect": NOISE_MM_CLEANED, "tilt_deg": 0.0}
 _CAMERA = {"camera": True, "strength": 1.0, "l1": 1.0}
 LINEUP_ONLY = {"up_deg": 1e9, "right_deg": 1e9, "closeness": 1e9}  # a ``camera_penalty``
 ROUND_2 = {
@@ -104,14 +108,34 @@ ROUND_2 = {
     "cleaned_l2_15": {**_CAMERA, **_CLEANED, "l2": 15.0},
     "cleaned_l2_30": {**_CAMERA, **_CLEANED, "l2": 30.0},
 }
-SETS = {1: VARIANTS, 2: ROUND_2}  # `calibrate validation --set`
+# Round 3 (notes/goal6_fit.md): round 2's winner with the photo's head tipped nose-down by
+# different amounts, to see whether, and how far, the eye wants the photo brought towards the
+# game camera's view. Nothing else differs, and every setting is given.
+ROUND_3 = {
+    f"tilt_{degrees}": {
+        **_RAW,
+        "tilt_deg": float(degrees),
+        "strategy": "raw",
+        "camera": False,
+        "camera_penalty": None,
+        "strength": 0.5,
+        "cap": None,
+        "l1": 1.0,
+        "l2": 1.0,
+        "holdout": 0.0,
+        "depth_weight": 0.0,
+        "balance": True,
+    }
+    for degrees in (0, 3, 6, 9)
+}
+SETS = {1: VARIANTS, 2: ROUND_2, 3: ROUND_3}  # `calibrate validation --set`
 LETTERS = "ABCDEFGH"
 KEY = "key.json"
 PREDICTED = "predicted.json"
 PREDICTED_NOTE = (
     "Reference only, not for comparing versions: every gap is predicted with one slider basis "
-    "(the cleaned one in round 2) and without the version's camera terms. Scoring doesn't read "
-    "this file."
+    "(the cleaned one when it exists) and against the photo as taken, without the version's "
+    "camera terms or photo tilt. Scoring doesn't read this file."
 )
 SHEETS_DIR = "sheets"
 # The photo's share in a rating sheet's overlay row. Over half, since the Sim's stronger colours
@@ -187,8 +211,14 @@ def write_validation(
 
     ``fits`` maps face name → version → ``result_dict``; ``faces`` the face digests and
     ``photos`` their images (for the rating sheets). The versions of each face get letters in a
-    random order (``seed``), the same for every run with the same faces. Returns the shots.
+    random order (``seed``), the same for every run with the same faces and seed. A folder that
+    has a ``ratings.csv`` is refused: new letters would not match its ranks. Returns the shots.
     """
+    if (out_dir / RATINGS).is_file():
+        raise ValueError(
+            f"{out_dir / RATINGS} exists, and new letters would not match it. Use another "
+            "folder, or delete the file first."
+        )
     age_gender = basis.age_gender
     rng = np.random.default_rng(seed)
     reset = face_parts(basis)
@@ -471,6 +501,7 @@ def format_score(scores: list[VersionScore], age_gender: str) -> str:
         rows.append(f"{s.version:15s}{s.faces:6d}{s.mean_rank:11.2f}{s.firsts:8d}{gap:>14s}")
     if scores:
         best = scores[0].version
-        round_1 = all(s.version in VARIANTS for s in scores)
-        rows.append(f"\nBest by eye: {best} ({(VARIANTS if round_1 else ROUND_2).get(best, {})})")
+        ranked = {s.version for s in scores}
+        versions = next((v for v in SETS.values() if ranked <= set(v)), {})
+        rows.append(f"\nBest by eye: {best} ({versions.get(best, {})})")
     return "\n".join(rows)

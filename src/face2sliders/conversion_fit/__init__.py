@@ -34,8 +34,16 @@ NOISE_MM_CLEANED = 0.2
 # (notes/goal6_fit.md): on the young adult male, the fit at half strength looked more like the
 # person in game than the full fit did, though the landmarks put the full fit closer (1.67%
 # against 2.15%). The full fit pushed 10 of 22 sliders to the end of their range.
-STRENGTH = {"young_adult_male": 0.5}
-# Off by default (`fit --camera`) until blind round 2 is ranked (notes/goal6_fit.md).
+# Young adult female is provisional: half strength ranked best by eye in blind rounds 1 and 2
+# (the same faces, one rater, selfies), as test 5 did on the male. Round 1's mean ranks put it
+# first of four; round 2 first of six on both faces. Revisit once the photo's head angle is
+# handled.
+STRENGTH = {"young_adult_female": 0.5, "young_adult_male": 0.5}
+# Degrees the photo's head is tipped nose-down before it is lined up on a game basis
+# (``align.tilt_points``, `fit --tilt`). The game's default view shows the nose lower than a level
+# head, by an amount not yet settled (notes/goal6_fit.md, head angle): 0 until blind round 3.
+TILT_DEG = 0.0
+# Off by default (`fit --camera`): no camera version won blind round 2 (notes/goal6_fit.md).
 CAMERA = False
 # How strongly each camera term (``align.CAMERA_TERMS``) is held at 0, mm² per unit². These are
 # small beside the data; the 2D line-up is left free. At 0.1, a 3° head turn changes the fitted

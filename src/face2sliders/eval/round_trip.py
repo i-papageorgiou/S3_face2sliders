@@ -14,7 +14,8 @@ shots already taken in the calibration-style folders serve:
 With the camera terms, the head turn and camera distance found are reported too, for every shot:
 about 0 for the calibration's own Sim and camera.
 
-Fits are made at full strength, so that values compare. Usage::
+Fits are made at full strength, so that values compare, and never with the photo tilt: these
+are the game's own views. Usage::
 
     uv run face2sliders calibrate round-trip data/tests/test3
     uv run face2sliders calibrate round-trip data/tests/test4/young_adult_female
@@ -35,7 +36,7 @@ from face2sliders.eval.calibrate import LANDMARKS_DIR, load_manifest
 from face2sliders.eval.validation import ROUND_2, fit_version
 from face2sliders.slider_basis.landmark_basis import SliderBasis
 
-# The settings compared: today's, at full strength, and blind round 2's with the camera terms.
+# The settings compared: no camera terms ("old") and blind round 2's with them, at full strength.
 OLD = {
     "data": "raw",
     "min_effect": NOISE_MM,
@@ -43,6 +44,7 @@ OLD = {
     "strength": 1.0,
     "l1": 1.0,
     "l2": 1.0,
+    "tilt_deg": 0.0,
 }
 SETTINGS = {"old": OLD, **{name: o for name, o in ROUND_2.items() if o["camera"]}}
 CAMERA_SHOWN = ("up_deg", "right_deg", "closeness")
@@ -96,7 +98,8 @@ def round_trip(
         for name, options in settings.items():
             if options.get("data", "default") not in bases:
                 continue
-            result = fit_version(face, shot["id"], bases, config, options)
+            # A game screenshot already has the game's view: never tilted.
+            result = fit_version(face, shot["id"], bases, config, {**options, "tilt_deg": 0.0})
             found = _signed(result)
             if shot["kind"] == "half":
                 (slider, value), kind = next(iter(truth.items())), "single"

@@ -48,5 +48,7 @@ The 3° turn was applied to each photo's points using the same average-face dept
 
 - The camera terms overlap some real sliders (planning experiments: 0.7–0.8 alike, distance with HeadWidth, up/down angle with mouth, cheek and jaw sliders), so they can absorb real shape.
 - On restyled Sims they find up to about 3° of turn that probably comes from the styling.
+- They miss most of the up/down difference between a photo and the default Sim's view (Marisa: −0.6° to +0.3° found, 3–9° estimated; [goal6_fit.md](goal6_fit.md), head angle). How to measure that difference reliably is open.
+- `fit --tilt N` (off by default) instead tips a photo's head a given N degrees nose-down before the line-up (`align.tilt_points`, same average-face depth). Blind round 3 tests by eye whether and how far it helps. It is never applied to game screenshots.
 - A pair of photos of the same person (arm's length, and about 1.5 m with 2–3× zoom) would test the closeness term directly.
 - Dense correspondence (non-rigid ICP) has not been tried.

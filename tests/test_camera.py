@@ -65,7 +65,8 @@ def photo(head: np.ndarray, basis: SliderBasis, up=0.0, right=0.0, distance_cm=N
 
 
 def values(face: dict, basis: SliderBasis, **options):
-    out, result = fit_face(face, "me.jpg", basis, CONFIG, l1=1e-3, l2=1e-3, **options)
+    options = {"l1": 1e-3, "l2": 1e-3, "strength": 1.0, **options}  # recover the full values
+    out, result = fit_face(face, "me.jpg", basis, CONFIG, **options)
     return result.weights, out["fit"]
 
 
@@ -159,4 +160,4 @@ def test_camera_terms_need_a_game_basis(head, tmp_path, capsys):
     options = ["--basis", str(tmp_path / "game.npz"), "--camera", "-o", str(out)]
     assert main(["fit", str(face), *options]) == 0
     assert set(json.loads(out.read_text())["fit"]["camera"]) == set(CAMERA_TERMS)
-    assert "chin up +" in capsys.readouterr().err
+    assert "chin raised relative to the game's view +" in capsys.readouterr().err

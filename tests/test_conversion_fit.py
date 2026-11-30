@@ -76,6 +76,8 @@ def test_server_fit_matches_cli(monkeypatch, tmp_path: Path) -> None:
     assert main(["--config", str(config_path), "fit", str(face), "-o", str(out)]) == 0
     assert body["result"] == json.loads(out.read_text())
     assert body["result"]["sliders"]
+    assert body["result"]["fit"]["strength"] == 0.5  # young adult female's default, in both
+    assert body["result"]["fit"]["tilt_deg"] == 0
     # The page's overfitting check is the error `fit --holdout 0.3` reports.
     assert (
         main(["--config", str(config_path), "fit", str(face), "--holdout", "0.3", "-o", str(out)])
@@ -220,6 +222,9 @@ def test_strength_scales_the_fitted_values() -> None:
         <= 1
     )
     female = _unit_basis(deltas, base)
+    assert female.age_gender == "young_adult_female" and STRENGTH[female.age_gender] == 0.5
+    assert fit_face(face, "me.jpg", female, Config())[0]["fit"]["strength"] == 0.5
+    female.age_gender = "adult_female"  # no default of its own
     assert fit_face(face, "me.jpg", female, Config())[0]["fit"]["strength"] == 1.0
 
 
@@ -308,7 +313,7 @@ def test_game_basis_is_fitted_in_2d() -> None:
         "image_size": [1, 1],
         "landmarks": (np.c_[target[:, :2], rng.normal(size=478)] * [1, -1, -1]).tolist(),
     }
-    out, result = fit_face(face, "me.jpg", basis, Config())
+    out, result = fit_face(face, "me.jpg", basis, Config(), strength=1.0)
     assert result.weights[0] == pytest.approx(0.5, abs=0.02)
     assert out["fit"]["basis"] == "game" and out["fit"]["depth_weight"] == 0
     assert out["fit"]["min_effect_mm"] == NOISE_MM and out["fit"]["below_noise"] == ["S1 +"]

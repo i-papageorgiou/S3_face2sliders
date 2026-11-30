@@ -99,6 +99,29 @@ def camera_directions(target: np.ndarray, basis: SliderBasis, canonical: np.ndar
     return out
 
 
+def tilt_points(points: np.ndarray, canonical: np.ndarray, tilt_deg: float) -> np.ndarray:
+    """The photo's points (``photo_points``) as if its head were tipped ``tilt_deg`` degrees
+    nose-down (negative: chin raised), about the face's centre and its own left–right axis.
+
+    For a photo, to bring it towards the game camera's view; never for a game screenshot. Each
+    landmark's depth comes from the canonical face, as in ``camera_directions``. Only x and y
+    of the first 468 points change, so the result is for a 2D (game basis) fit.
+    """
+    if not tilt_deg:
+        return points
+    xy = points[:N_CANONICAL, :2]
+    # Pixels per canonical centimetre, and how far the face leans sideways in the picture.
+    scale, spin, _ = similarity(canonical[:, :2], xy)
+    centre = xy.mean(0)
+    x, y = ((xy - centre) @ spin).T  # in the face's own upright frame
+    depth = (canonical[:, 2] - canonical[:, 2].mean()) * scale  # towards the camera
+    angle = np.radians(tilt_deg)
+    y = y * np.cos(angle) - depth * np.sin(angle)
+    out = points.copy()
+    out[:N_CANONICAL, :2] = np.c_[x, y] @ spin.T + centre
+    return out
+
+
 def align_offset(points: np.ndarray, basis: SliderBasis, canonical: np.ndarray) -> np.ndarray:
     """The Sims base head plus the photo's difference from the canonical face (478, 3), metres.
 

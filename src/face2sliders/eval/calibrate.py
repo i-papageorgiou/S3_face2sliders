@@ -120,7 +120,7 @@ CAMERA_MOVED = 0.5
 # Test 4: the same photo fitted several ways (notes/goal6_fit.md), each put in game next to the
 # default face. Label → (basis: "mesh" or "game", options for ``pipeline.fit_face``). Each fit
 # takes its age and gender's default strength (``conversion_fit.STRENGTH``: 0.5 for young adult
-# male, after test 5).
+# female and male).
 FIT_TEST = {
     "mesh": ("mesh", {}),  # 3D model, depth 0.3, region balance
     "game": ("game", {}),  # measured in game, noise cut (the default)

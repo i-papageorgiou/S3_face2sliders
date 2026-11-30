@@ -165,3 +165,29 @@ def test_a_new_default_shot_keeps_each_faces_own(written, tmp_path):
     path, retaken = session.keep(capture, (60, 40), session.shots["000"])
     assert path.name == "000_default.png" and retaken
     assert (out / "000_ann.png").is_file()
+
+
+def test_a_seed_reorders_the_letters(written, tmp_path):
+    basis, out, shots = written
+    faces = {n: _face(400, 300, (100, 50, 300, 250)) for n in ("ann", "bob")}
+    fits = {
+        n: {v: _result(basis, {"EyeDistance": 100}) for v in validation.VARIANTS} for n in faces
+    }
+
+    def key(folder, seed):
+        target = tmp_path / folder / YM
+        validation.write_validation(fits, faces, {}, basis, target, folder, tmp_path, seed=seed)
+        return json.loads((target / "key.json").read_text())
+
+    assert key("a", 7) == key("b", 7)
+    assert any(key("c", s) != key("a", 7) for s in (8, 9, 10))
+
+
+def test_a_folder_with_ranks_is_not_rewritten(written):
+    basis, out, shots = written
+    (out / "ratings.csv").write_text("face,A,B,C,D,notes\nann,1,2,3,4,\n")
+    before = (out / "key.json").read_text()
+    with pytest.raises(ValueError, match="ratings.csv"):
+        validation.write_validation({}, {}, {}, basis, out, "validation1", out, seed=5)
+    assert (out / "key.json").read_text() == before
+    assert len(list((out / "presets").glob("f2s_validation1_YM_*.package"))) == 8

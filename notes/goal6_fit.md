@@ -95,7 +95,7 @@ The game-basis fit is not just fitting landmark noise.
   - The change from the default face goes the predicted way, at the predicted size: direction 0.92 and size 1.04× at full strength, 0.94 and 1.05× at half.
   - The part that misses is 41% of the change at full strength and 36% at half. Interaction would grow with strength and roughly halve at half strength; this barely changes.
   - So the gap is in the individual slider measurements (noise, and the other brows), not in sliders combining.
-- **Verdict by eye: the half-strength preset (002) looks most like him; the full fit (001) is a failure.** The landmark measure says the opposite, so it misses part of the likeness, most likely because the full fit chases the selfie's distortion. Young adult male fits are now made at half strength by default (`conversion_fit.STRENGTH`, `fit --strength`). CAS Studio, `fit` and `calibrate fit-test` all use it. Female fits stay at full strength, since test 4's full fit matched by eye too. The 10-face validation should test both strengths on each gender.
+- **Verdict by eye: the half-strength preset (002) looks most like him; the full fit (001) is a failure.** The landmark measure says the opposite, so it misses part of the likeness, most likely because the full fit chases the selfie's distortion. Young adult male fits are now made at half strength by default (`conversion_fit.STRENGTH`, `fit --strength`). CAS Studio, `fit` and `calibrate fit-test` all use it. Female fits stayed at full strength then, since test 4's full fit matched by eye too (changed after blind round 2, below). The 10-face validation should test both strengths on each gender.
 - **What limits this photo is its distortion.** Even the prediction leaves the outline 2.8% off, with 10 sliders at the end of their range. A close-range selfie widens the nose and chin and narrows the sides.
 
 ### Test 5.2: young adult male, passport-style headshot (2026-11-30)
@@ -138,7 +138,7 @@ The game-basis fit is not just fitting landmark noise.
 
 ### Making selfie fits less extreme (2026-11-30)
 
-Full-strength fits of the three female selfies push 3–4 sliders to the maximum and ranked last by eye, while the fit of the studio portrait (test 4.002) is mild. Defaults are unchanged until blind round 2 is ranked.
+Full-strength fits of the three female selfies push 3–4 sliders to the maximum and ranked last by eye, while the fit of the studio portrait (test 4.002) is mild. Defaults were left unchanged until blind round 2 was ranked (result below).
 
 **Causes** (planning experiments on existing photos and game shots, not re-run unless a later table repeats them):
 
@@ -185,11 +185,111 @@ Cleaned rows use the 0.2 mm cut. With the 2D line-up alone the male selfie and M
 - *Default face.* The cleaned data now takes the default face as measured; the averaged one differed by 0.17 mm RMS (female) and 0.08 mm (male). On the 26 shots the movement error is unchanged (it doesn't depend on the default face) and the whole-face error went 1.515 → 1.509 mm female, 0.955 → 0.937 mm male. Closeness found on calibration shots fell from 0.05–0.06 to 0.02–0.03. Head turn found there did **not** fall to the measured data's level (female up/down 0.16° against 0.07°, male 0.20° against 0.13°): most of the extra comes in with averaging the detections, not with the default face.
 - *Noise cut 0.2 mm for the cleaned data.* Noise floor, measured on the halves that move nothing in the 3D model's front view (12 female, 13 male): median 0.18 → 0.10 mm (female) and 0.16 → 0.10 mm (male), largest 0.35 → 0.21 and 0.37 → 0.30 mm. At 0.2 mm one of them passes per Sim, as at 0.3 mm on the data as measured. Halves used rose from 56 to 73 (female) and 72 (male); male EyeScale + is recovered again (0.00 → 0.51 at l2 = 15) and the male mean rose 0.48 → 0.56. Female ChinScale + (0.198 mm) is still just under the cut; allowing it (0.19) did not make Maggie's or Marisa's fits use it, but moved other sliders by 6–15 steps on average, up to 233: single values are sensitive to the cut.
 
-**Blind round 2** (decided 2026-11-30, because the automatic checks disagree): six versions per face. Round 1's winner (half strength, no camera terms); camera terms at full strength with l2 = 15 and 30, each on the measured and the cleaned data; and the 2D line-up alone (head turn and closeness held at 0) on the measured data at l2 = 15. Presets for Maggie and Marisa are in `data/tests/validationF2/young_adult_female`; not yet shot or ranked. Emma joins only with closer-matching hair. The score's "gap to photo" column compares each shot with the photo as taken, camera distortion included, so it is no fair measure for the camera versions: judge by the ranks.
+**Blind round 2** (decided 2026-11-30, because the automatic checks disagree): six versions per face. Round 1's winner (half strength, no camera terms); camera terms at full strength with l2 = 15 and 30, each on the measured and the cleaned data; and the 2D line-up alone (head turn and closeness held at 0) on the measured data at l2 = 15. Presets for Maggie and Marisa are in `data/tests/validationF2/young_adult_female` (result below). Emma joins only with closer-matching hair. The score's "gap to photo" column compares each shot with the photo as taken, camera distortion included, so it is no fair measure for the camera versions: judge by the ranks.
 
 **Limits:** the settings are tuned on six photos and 26 game shots; camera terms can absorb some HeadWidth, jaw and mouth shape; the cleaned data is checked only on shots of presets that the old data also produced.
 
 **Related work** (from the planning research, not re-checked): FaceKit (arXiv 2610.09288) removes head angle with a fixed average-face depth; MediaPipe documents its depth as relative; selfie-correction research (DisCO, depth-based rectification) estimates distance and focal length, and notes they are hard to separate from face shape; NetEase's Face-to-Parameter (ICCV 2019, AAAI 2020) fits game sliders by appearance through a learned renderer, not by landmarks.
+
+### Blind round 2 result: young adult female (2026-11-30)
+
+- **Blinding:** a check during an earlier review printed the letter key, and it was not reshuffled; the rater confirms not seeing that output before rating, so the round counts as blind.
+- **Shots:** 12 presets and a styled default per face. Every shot moved the face as its preset predicts (direction agreement 0.82–0.99, size 0.82–1.09; for 11 of 12 no other preset of that face fits better, shot 003 second).
+- **Ranks by eye** (1 = most like the person). On Marisa, one version was ranked first and the other five equally bad, with scrunched-up noses; each of those got 4, the mean of places 2–6.
+
+| version | Maggie | Marisa | mean rank |
+|---|---|---|---|
+| half strength, no camera terms | 1 | 1 | 1.0 |
+| camera, measured, l2 = 15 | 2 | 4 | 3.0 |
+| 2D line-up only, measured, l2 = 15 | 3 | 4 | 3.5 |
+| camera, cleaned, l2 = 30 | 4 | 4 | 4.0 |
+| camera, measured, l2 = 30 | 5 | 4 | 4.5 |
+| camera, cleaned, l2 = 15 | 6 | 4 | 5.0 |
+
+- **Half strength won on both faces**, as in round 1 (mean rank 1.5 there). Nothing separates the five full-strength versions: only Maggie ranks them.
+- **Not tested:** camera terms and cleaned data were only tried at full strength, so the round says nothing about them at half strength.
+- **Noses:** every full-strength version sets NoseWidth to 202–256 for both faces, against 128 at half. NoseHeight (up) is 232–256 on Marisa against 128, and 74–199 on Maggie against 46.
+- **Average human face** (MediaPipe's canonical face, x and y only): young adult female NoseHeight +57 to +132 but NoseWidth only −17 to +54, with 3 sliders at the maximum in today's full fit; young adult male 9 at the maximum, NostrilHeight +256 in every full-strength setting tried. This face is not a valid average for the detector (review below): it is narrower in the nose than every real detection, so it can't say how much of the nose width is the human–Sim gap.
+- **Limits:** two faces (the same as round 1), one rater, selfies only; half strength was the only version not at full strength, so it may be recognisable as the mildest. Test 4's full-strength fit of a studio portrait matched by eye.
+- **Decision (2026-11-30):** young adult female fits are now made at half strength by default, like male ones (`conversion_fit.STRENGTH`; `fit` and CAS Studio use it). Provisional: revisit once head angle is handled.
+
+#### Head angle (review of round 2, 2026-11-30)
+
+The photo's up/down head angle differs from the CAS camera's view of the default Sim, and the fit reads part of that as nose shape.
+
+- **Direction.** Read as a 3D head, the default shot has the nose tipped *down* from level: a photo has to be turned nose-down to match. All three methods below agree, and the detector's sign was checked on a photo with the nostrils showing (it reads as nose-up). The planning notes called this "chin up" (since corrected there); the fit's own camera term (`up_deg`, chin raised) has the right sign. The eye-to-nose distance alone can't show the direction: for the default shot it is below or above the average face's depending on which eye width it is divided by.
+- **Size.** The estimates disagree. Degrees nose-down:
+
+| method | female default | male default |
+|---|---|---|
+| detector's head pose | 3.6 | 1.9 |
+| the game's 3D head fitted to the shot (range over landmark subsets and distances) | 2.3 (1.5–3.9) | 2.6 (2.2–3.6) |
+| MediaPipe's average face fitted to the shot | 7.3 (6.3–9.5) | 4.7 (4.0–6.4) |
+
+- **Turn each photo needs** to match the default shot, by detector pose / average-face fit: Maggie 0.4 / 3.0, Marisa 3.2 / 9.2, Emma 0.5 / 2.9, male selfie 5.4 / 8.2, passport scan 3.8 / 2.9, studio portrait 1.4 / 4.1. The detector pose is closer to the 3D-head fit on the default shots.
+- **Effect on NoseHeight** at half strength, photo turned by those amounts: Marisa 128 → 102 (pose) or 52 (average face); Maggie 46 → 43 or 24. So the angle may explain much of the scrunched noses or only a little.
+- **Other sliders move too.** Average face turned 6°: female NoseHeight +115 → 0, but NostrilHeight +42 → +170, NoseWidth 0 → −37 and 3 → 5 sliders at the maximum (male NostrilHeight stays +256). Male selfie turned 8°: NostrilHeight +66 → −256.
+- **Turning by a per-photo estimate is not safe as it stands.** On calibration Sim and camera shots, where nothing should turn, the estimates differ from the default by 1.0° on average (up to 2.7°, female, detector pose; 0.4° male): slider shape reads as angle. Turning those shots lowered the share of single sliders recovered from 0.56 to 0.52 (pose) or 0.54 (average face) female, and 0.61 to 0.51 or 0.52 male; preset agreement 0.47 → 0.43 or 0.39.
+- **Camera terms miss it:** for Marisa they find −0.6° to +0.3°, where +3° to +9° was expected; for Maggie −3.1° to −2.4°, where +0.4° to +3° was expected.
+- **Nose width.** Width over face width: average face 0.233, default Sim female 0.268, studio portrait 0.269, passport scan 0.304, selfies 0.30–0.33. Camera closeness is a likely cause of the wide selfies, but these are different people, and the camera terms did not remove it.
+
+### Blind round 3: photo tilt (built 2026-11-30, not yet shot)
+
+**Question:** does a photo look better in game when its head is first tipped nose-down towards the game's view, and by how much?
+
+- **Versions** (`calibrate validation --set 3`, `fit --tilt`): half strength, data as measured, no camera terms, l2 = 1; the photo tipped 0, 3, 6 and 9°. Nothing else differs.
+- **Young adult female:** Maggie, Marisa and a third face, the studio portrait (`example1`, `data/tests/test1/example1.jpeg`: frontal, plain light, camera distance unknown). It is not new to the project (used in test 4), but was never ranked blind.
+- **Young adult male** (tests the male default): the male selfie and the passport scan. Round 1's male set was shot but never ranked (below).
+- **Files:** `data/tests/validationF3/<age-gender>`. The score's "gap to photo" column compares with the photo as taken, so it is no fair measure here: judge by the ranks. Ranks are whole numbers; shots tied for a lower place get the same one.
+- **Blinding:** letters were shuffled with a random seed, kept in `seed.txt`. Until ranked, don't open or print `key.json`, `seed.txt`, `results/` (each records its tilt) or `predicted.json`. A rebuild needs the same photos in the same order and `--seed` from `seed.txt`, or the letters change.
+
+**Reading rule** (set by the review, before any rating):
+
+- Nose-down tilt steadily lowers NoseHeight, so a win at the largest tilt may only mean "a smaller nose looks better", not that the angle is right.
+- A winner at 2–4° is consistent with the game camera's measured angle (female: 3D head 2.3°, detector pose 3.6°) for a photo taken level, but is not support on its own: the order test decides.
+- A 9° win on every face, or on Maggie, points to a nose preference: treat the angle explanation as unproven.
+- **Order between faces** (the main prediction; it holds whichever angle estimate is right, since both put the faces in the same order). Female: Marisa needs more tilt than the studio portrait, and that more than Maggie (detector pose 3.2 > 1.4 > 0.4°; average-face fit 9.2 > 4.1 > 3.0°). Male: the male selfie more than the passport scan (5.4 > 3.8°; 8.2 > 2.9°). If the angle explanation is right, each face's preferred tilt follows this order, ties allowed. If the largest tilt wins on every face regardless, that points to a nose preference, not the angle. The amounts (2–4° and so on) come second to the order.
+- What a pass is worth, if each face's preferred tilt were one of the 4 at random:
+
+| outcome | chance |
+|---|---|
+| female order, ties allowed (Marisa ≥ studio ≥ Maggie) | 20 of 64, about 1 in 3 |
+| female strict order (Marisa > studio > Maggie) | 4 of 64, 1 in 16 |
+| male order, ties allowed (selfie ≥ passport) | 10 of 16, about 2 in 3 |
+
+  So only a strict female order is real support for the angle explanation. An inversion (Maggie's preferred tilt above Marisa's, say, or the passport's above the male selfie's) counts against it, and is the more informative result.
+- If every face prefers the same middle tilt (3° or 6°), the order test is not confirmed, but the result supports one fixed default tilt for all photos (`conversion_fit.TILT_DEG`). That decision is the user's.
+- Limit of the order test: some gaps are smaller than the 3° step between versions (studio and Maggie about 1° in both estimates; Marisa and studio, and the two male photos, under 2° by the detector's). Ties there say little.
+- Each face gets exactly one first place; lower places may tie. If two versions are hard to separate, the rater still picks one and writes the near-tie in the notes column (e.g. "A and C close"); for the order test a marked near-tie counts as a tie.
+- If 0° wins on every face, tilting as built doesn't help: keep conversion_fit.TILT_DEG at 0. The 0° version matches round 2's winner and may be recognised, so this is weaker evidence than a win by another tilt.
+- Any other pattern is inconclusive: no change to defaults.
+
+**Judging:** tilt changes the whole face, not only the nose: at 9°, 12–17 sliders move by more than 32 steps (table below). The rater judges the whole face, and adds one line per face in the `notes` column on what differs between their top two. Each face gets exactly one first place; lower places may tie. If two versions are hard to separate, the rater still picks one and writes the near-tie in the notes column (e.g. "A and C close"); for the order test a marked near-tie counts as a tie.
+
+**Blinding limit:** Maggie's and Marisa's 0° version sets the same sliders as a round 2 preset (checked): the half-strength winner. It may be recognised. Don't look at the earlier rounds' sheets while ranking.
+
+**Male set of blind round 1** (`data/tests/validation1/young_adult_male`: same two photos; full, ¾ and ½ strength and capped at ±128): shot, with sheets, never ranked. Ranking it is a free blind check of the male half-strength default. Rank it and round 3 before scoring either, and keep its `key.json`, `results/` and `predicted.json` closed until then: for each of the two faces, one of its presets sets the same sliders as round 3's 0° one (checked without revealing which), presumably the half-strength one, so unblinding it early could give that away.
+
+**Qualification, also noted before rating:** the tilt a photo needs is the game's angle minus the photo's own, so it differs by face. Estimates from the head-angle checks above, in degrees (male game angle: 3D head 2.6°, detector pose 1.9°):
+
+| photo | Maggie | Marisa | studio | male selfie | passport |
+|---|---|---|---|---|---|
+| detector pose | 0.4 | 3.2 | 1.4 | 5.4 | 3.8 |
+| average-face fit | 3.0 | 9.2 | 4.1 | 8.2 | 2.9 |
+
+By the average-face estimate, a 6–9° winner on Marisa or the male selfie would also fit the angle explanation; by the detector's, a Maggie winner near 0° would.
+
+**Sliders each tilt moves by more than 32 steps** against no tilt (all 4 presets of each face differ):
+
+| face | sliders set without tilt | 3° | 6° | 9° |
+|---|---|---|---|---|
+| Maggie | 16 | 7 | 12 | 17 |
+| Marisa | 18 | 5 | 8 | 12 |
+| studio | 22 | 7 | 13 | 15 |
+| male selfie | 22 | 6 | 11 | 14 |
+| passport | 19 | 5 | 11 | 13 |
+
+**After rating:** report every slider change per version, so that side effects (NostrilHeight above all) can be checked against the ranks.
 
 ## What worked
 
@@ -204,8 +304,10 @@ Cleaned rows use the 0.2 mm cut. With the 2D line-up alone the male selfie and M
 
 - ~~Drop the halves within the noise, or keep them?~~ Test 4: a tie within noise (0.69% vs 0.65%); the cut stays the default for its 4 fewer sliders.
 - ~~Do slider effects add up?~~ Test 4: nearly. Combined, they land 0.6% from the prediction, against 0.19% noise.
-- Two photos so far, one per gender (test 4 female, test 5 male). Photo distance and angle matter: test 5's close-range selfie pushed 10 sliders to the end of their range. The blind validation has two rated female faces so far; the male set is not yet rated.
+- Few faces so far. Photo distance and angle matter: test 5's close-range selfie pushed 10 sliders to the end of their range. Blind rounds 1 and 2 are ranked (female; Maggie and Marisa both times). The male set of round 1 is shot but not ranked. Round 3 (female and male) is built but not yet shot.
 - The remaining 0.6% gap: is it the camera's perspective, slider combinations, or the detector? A second calibration pass at a different camera distance could tell.
-- Should young adult female fits default to half strength, like male ones? The blind validation favours less than full strength.
-- Blind round 2: do camera terms and a stronger penalty beat half strength by eye, on which slider data, and is it the line-up or the head-turn and closeness terms that help?
+- ~~Should young adult female fits default to half strength, like male ones?~~ Yes, provisionally (blind rounds 1 and 2).
+- ~~Blind round 2: do camera terms and a stronger penalty beat half strength by eye?~~ No, not at full strength. Do they help at half strength?
+- Does turning the photo to the CAS camera's angle look better by eye, and by how much should it turn? Blind round 3 (above), not yet shot.
+- Fitting the difference from an average human face (`offset`) on the game data would need an average of detector output on frontal photos taken from 1 m or more: MediaPipe's canonical face is not that (round 2 review), and there are too few such photos yet.
 - ~~Should the cleaned data use a lower noise cut than 0.3 mm?~~ Yes, 0.2 mm (review follow-up above).
