@@ -7,7 +7,7 @@
 Does a bounded, sparse linear fit produce sensible slider values?
 
 ## Evidence
-Code: [conversion_fit/fit.py](../src/face2sliders/conversion_fit/fit.py), run with `uv run face2sliders fit <photo or .face.json> [--strategy raw|offset] [--holdout 0.2]`. Bounded elastic net via `scipy.optimize.lsq_linear` (the l1 term folds into the ridge rows because weights are non-negative), two-way sliders resolved to one side, then a refit. No slider cap since 2026-11-17: every slider that helps is used. Not yet run on photos; to be validated by the user.
+Code: [conversion_fit/fit.py](../src/face2sliders/conversion_fit/fit.py), run with `uv run face2sliders fit <photo or .face.json> [--strategy raw|offset] [--holdout 0.2] [--camera]`. Bounded elastic net, solved from the normal equations: a Cholesky factor turns each problem into non-negative least squares (`scipy.optimize.nnls`), and weights past the upper bound are pinned there and the rest solved again (the l1 term folds into the linear part because weights are non-negative). Two-way sliders are resolved to one side, then refitted. No slider cap since 2026-11-17: every slider that helps is used.
 
 ### Fit changes after tests 2 and 3 (2026-11-17)
 
@@ -136,6 +136,61 @@ The game-basis fit is not just fitting landmark noise.
 - **The presets still moved the face as predicted:** 0.94–1.07 of the predicted size, direction agreement 0.70–0.91.
 - **Limits:** two faces, one ranking each, all close-range selfies.
 
+### Making selfie fits less extreme (2026-11-30)
+
+Full-strength fits of the three female selfies push 3–4 sliders to the maximum and ranked last by eye, while the fit of the studio portrait (test 4.002) is mild. Defaults are unchanged until blind round 2 is ranked.
+
+**Causes** (planning experiments on existing photos and game shots, not re-run unless a later table repeats them):
+
+1. A head turned a few degrees is read as face shape ([goal5_correspondence.md](goal5_correspondence.md)).
+2. So is a close camera: the selfies were taken at 38–45 cm, and their nose width is 0.30–0.33 of the face width against 0.27 for the studio portrait and the default Sim.
+3. Weak restraint and overlapping sliders: a typical slider's data term is about 290 against a penalty of 1; 45 pairs of different sliders are over 80% alike from the front, 17 over 90%. 8 of 11 maxed sliders can be held to half range for at most 1.3% more error.
+4. Noisy slider data: the detector wobbles 0.27–0.34 mm on one screenshot while many effects are 0.3–0.7 mm, and left/right mismatch is about 25%. Error in game rises with total slider amount (correlation +0.59 female, +0.80 male).
+
+No automatic score tracked the eye: raw scores spread within noise, and styling-corrected ones tended to favour full strength. Only slider size did (bigger values, worse rank). Re-lining up after the fit, a higher effect cut-off and re-lining up calibration shots were tried and ruled out. Identity scoring (ArcFace) is a follow-up; its license must be checked first.
+
+**Added, each selectable:**
+
+- Camera terms (`fit --camera`).
+- Cleaned slider data (`data/basis/<age-gender>.game.npz`, chosen with `--basis`): each calibration screenshot is detected 16 times on slightly turned, scaled and shifted copies and averaged; each slider's movement is then averaged with its mirror image and half-smoothed over neighbouring landmarks, on the default face as measured (one detection). It is meant for a 0.2 mm noise cut (`--min-effect 0.2`). `calibrate build` also writes the data as measured (`.game.raw.npz`), which `fit` and CAS Studio still use. Their results were identical before and after the rebuild.
+- A stronger penalty (`--l2`), with no code change.
+
+**Cleaned data against the data as measured**, after the review follow-up below:
+
+| check | female: measured → cleaned | male: measured → cleaned |
+|---|---|---|
+| 26 earlier game shots, error of the predicted movement, RMS mm | 1.04 → 0.80 | 0.98 → 0.91 |
+| halves used (cut 0.3 mm measured, 0.2 mm cleaned) | 71 → 73 | 66 → 72 |
+| single sliders recovered, camera terms, l2 = 15 | 0.72 → 0.67 | 0.59 → 0.56 |
+
+The error of the 26 shots lines each shot up on its own face's default shot plus the predicted movement (a throwaway script, outside the repo). The smoothing share, 0.5, was picked from 0, 0.25, 0.5 and 0.75 on these same 26 shots; the nudge sizes (±3°, ±4% scale, ±2% shift) were set before scoring and not varied. The planning experiment used smoothing 0.3 and nudges of ±4°, ±7% and ±12 px (per the review), so what was built differs.
+
+**Settings on six photos** (female selfies Emma, Maggie, Marisa; male selfie; passport scan; studio portrait). Sliders at the maximum, at full strength:
+
+| setting | Emma | Maggie | Marisa | male selfie | passport | studio |
+|---|---|---|---|---|---|---|
+| today (l2 = 1) | 4 | 3 | 4 | 10 | 5 | 0 |
+| 2D line-up only, measured, l2 = 15 | 1 | 2 | 4 | 6 | 1 | 0 |
+| camera, measured, l2 = 15 | 2 | 1 | 2 | 2 | 0 | 0 |
+| camera, measured, l2 = 30 | 1 | 0 | 0 | 1 | 0 | 0 |
+| camera, cleaned, l2 = 15 | 4 | 1 | 3 | 4 | 0 | 0 |
+| camera, cleaned, l2 = 30 | 1 | 1 | 1 | 2 | 0 | 0 |
+
+Cleaned rows use the 0.2 mm cut. With the 2D line-up alone the male selfie and Marisa stay extreme, so on those the head-turn and closeness terms are what tame the fit (not on Emma). Before the follow-up, at l2 = 1, the cleaned data with camera terms maxed 8–10 sliders on the selfies: it needs the stronger penalty.
+
+**Round trip** ([goal7_evaluation.md](goal7_evaluation.md)): the cleaned data still recovers known sliders a little worse than the data as measured at the same penalty (0.67 against 0.72 female, 0.56 against 0.59 male at l2 = 15), which the plan required it not to. The free 2D line-up brings most of the gain over today's fit.
+
+**Review follow-up** (2026-11-30, before round 2 was shot):
+
+- *Default face.* The cleaned data now takes the default face as measured; the averaged one differed by 0.17 mm RMS (female) and 0.08 mm (male). On the 26 shots the movement error is unchanged (it doesn't depend on the default face) and the whole-face error went 1.515 → 1.509 mm female, 0.955 → 0.937 mm male. Closeness found on calibration shots fell from 0.05–0.06 to 0.02–0.03. Head turn found there did **not** fall to the measured data's level (female up/down 0.16° against 0.07°, male 0.20° against 0.13°): most of the extra comes in with averaging the detections, not with the default face.
+- *Noise cut 0.2 mm for the cleaned data.* Noise floor, measured on the halves that move nothing in the 3D model's front view (12 female, 13 male): median 0.18 → 0.10 mm (female) and 0.16 → 0.10 mm (male), largest 0.35 → 0.21 and 0.37 → 0.30 mm. At 0.2 mm one of them passes per Sim, as at 0.3 mm on the data as measured. Halves used rose from 56 to 73 (female) and 72 (male); male EyeScale + is recovered again (0.00 → 0.51 at l2 = 15) and the male mean rose 0.48 → 0.56. Female ChinScale + (0.198 mm) is still just under the cut; allowing it (0.19) did not make Maggie's or Marisa's fits use it, but moved other sliders by 6–15 steps on average, up to 233: single values are sensitive to the cut.
+
+**Blind round 2** (decided 2026-11-30, because the automatic checks disagree): six versions per face. Round 1's winner (half strength, no camera terms); camera terms at full strength with l2 = 15 and 30, each on the measured and the cleaned data; and the 2D line-up alone (head turn and closeness held at 0) on the measured data at l2 = 15. Presets for Maggie and Marisa are in `data/tests/validationF2/young_adult_female`; not yet shot or ranked. Emma joins only with closer-matching hair. The score's "gap to photo" column compares each shot with the photo as taken, camera distortion included, so it is no fair measure for the camera versions: judge by the ranks.
+
+**Limits:** the settings are tuned on six photos and 26 game shots; camera terms can absorb some HeadWidth, jaw and mouth shape; the cleaned data is checked only on shots of presets that the old data also produced.
+
+**Related work** (from the planning research, not re-checked): FaceKit (arXiv 2610.09288) removes head angle with a fixed average-face depth; MediaPipe documents its depth as relative; selfie-correction research (DisCO, depth-based rectification) estimates distance and focal length, and notes they are hard to separate from face shape; NetEase's Face-to-Parameter (ICCV 2019, AAAI 2020) fits game sliders by appearance through a learned renderer, not by landmarks.
+
 ## What worked
 
 - Fitting against the slider effects measured in game: in game (test 4) the face goes from 2.34% to 0.65–0.69% from the photo; the estimate was 0.47–0.49%.
@@ -152,3 +207,5 @@ The game-basis fit is not just fitting landmark noise.
 - Two photos so far, one per gender (test 4 female, test 5 male). Photo distance and angle matter: test 5's close-range selfie pushed 10 sliders to the end of their range. The blind validation has two rated female faces so far; the male set is not yet rated.
 - The remaining 0.6% gap: is it the camera's perspective, slider combinations, or the detector? A second calibration pass at a different camera distance could tell.
 - Should young adult female fits default to half strength, like male ones? The blind validation favours less than full strength.
+- Blind round 2: do camera terms and a stronger penalty beat half strength by eye, on which slider data, and is it the line-up or the head-turn and closeness terms that help?
+- ~~Should the cleaned data use a lower noise cut than 0.3 mm?~~ Yes, 0.2 mm (review follow-up above).

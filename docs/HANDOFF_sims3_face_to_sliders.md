@@ -341,7 +341,7 @@ Each findings note should state clearly: **feasible / feasible with caveats / no
 - Do different ages and genders need separate fits, or can one mapping be transferred?
 - How do slider "global" effects (whole-head shape) interact with regional ones?
 - Is there a reliable way to identify which mod a FACE resource came from, for display to the user?
-- What is the minimum photo quality (resolution, angle, expression) that still gives usable results?
+- What is the minimum photo quality (resolution, angle, expression) that still gives usable results? Angle: about 3° matters unless the fit solves for it (`fit --camera`; [Goal 7 note](../notes/goal7_evaluation.md), 2026-11-30). Resolution and expression are open.
 
 ---
 

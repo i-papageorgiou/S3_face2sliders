@@ -52,6 +52,52 @@ How will "this looks like the person" be measured?
     - JawWidth +, NostrilHeight + and NoseScale + move about half as much on the male.
   - So separate female and male game bases are needed.
 
+### Round trip (2026-11-30)
+
+The handoff's round-trip test, run for the first time on shots already taken: `face2sliders calibrate round-trip <test folder>` ([eval/round_trip.py](../src/face2sliders/eval/round_trip.py)). All fits at full strength. "Old" is today's fit (data as measured, no camera terms, l2 = 1); the others use camera terms.
+
+**Single sliders**: the half-strength checks of test 3 (calibration Sim and camera, not used to build the slider data), share of the value recovered (1 = all of it):
+
+| shot | old | measured, l2 15 | measured, l2 30 | cleaned, l2 15 | cleaned, l2 30 |
+|---|---|---|---|---|---|
+| female, mean of 6 | 0.56 | 0.72 | 0.63 | 0.61 | 0.53 |
+| male, mean of 6 | 0.61 | 0.59 | 0.52 | 0.50 | 0.44 |
+| female, worst → best | 0.05–1.04 | 0.55–0.89 | 0.46–0.85 | 0.40–0.77 | 0.35–0.76 |
+| male, worst → best | 0.00–1.12 | 0.14–0.89 | 0.13–0.85 | 0.00–0.89 | 0.00–0.83 |
+
+- Camera terms with the measured data and l2 = 1 recover 0.95 (female) and 0.72 (male). A stronger penalty buys milder faces at the cost of shrinking real slider moves.
+- The male data recovers worse at every level, MouthHeight most (+128 comes back as +17 to +26 with camera terms).
+- With the cleaned data at the 0.3 mm noise cut, male EyeScale falls under the cut and is never recovered (changed below).
+
+**Presets of many sliders**: test 4's three female presets, agreement (cosine) between the recovered values and the preset's: old 0.38–0.61, camera settings 0.29–0.70, means 0.41–0.47 for all. Many value mixes give nearly the same face, so exact values can't be checked. This bears on go/no-go criterion 2, which the handoff judges by eye.
+
+**Camera terms found** on the calibration Sim and camera: at most 0.21° up/down, 0.19° left/right and 0.06 closeness (mean size), so they stay near 0 where they should. On test 4's preset shots: up to 0.34° and 0.13.
+
+### Round trip after the review follow-up (2026-11-30)
+
+Changed since the tables above: the cleaned data takes the default face as measured and a 0.2 mm noise cut, and a "line-up only" setting is added (camera terms' 2D line-up free, head turn and closeness held at 0; measured data). The data as measured and the old setting are unchanged.
+
+**Single sliders**, share recovered:
+
+| shot | old | line-up only, l2 15 | measured, l2 15 | measured, l2 30 | cleaned, l2 15 | cleaned, l2 30 |
+|---|---|---|---|---|---|---|
+| female, mean of 6 | 0.56 | 0.74 | 0.72 | 0.63 | 0.67 | 0.58 |
+| male, mean of 6 | 0.61 | 0.63 | 0.59 | 0.52 | 0.56 | 0.49 |
+| female, worst → best | 0.05–1.04 | 0.55–0.92 | 0.55–0.89 | 0.46–0.85 | 0.43–0.84 | 0.36–0.79 |
+| male, worst → best | 0.00–1.12 | 0.21–0.88 | 0.14–0.89 | 0.13–0.85 | 0.21–0.90 | 0.18–0.83 |
+| female FaceHeight / JawHeight | 0.14 / 0.05 | 0.88 / 0.56 | 0.84 / 0.55 | 0.69 / 0.50 | 0.70 / 0.65 | 0.57 / 0.59 |
+| male FaceHeight / JawHeight | 0.00 / 0.47 | 0.56 / 0.88 | 0.50 / 0.89 | 0.45 / 0.85 | 0.49 / 0.90 | 0.43 / 0.83 |
+
+- FaceHeight and JawHeight change the face's size and outline, which the old setting's fixed line-up (a similarity onto the default head, solved before any slider) scales and shifts away. The line-up alone recovers them as well as the full camera terms, so that is where most of the camera versions' gain here comes from.
+
+**Presets of many sliders** (test 4), mean agreement: old 0.47, line-up only 0.40, measured 0.41 and 0.42, cleaned 0.45 and 0.44 (single presets 0.27–0.66).
+
+**Camera terms found** on the calibration Sim and camera (up/down, left/right, closeness; l2 15–30): measured, female 0.07–0.08°, 0.06–0.07°, 0.02; male 0.13–0.15°, 0.03–0.04°, 0.02. Cleaned, female 0.16–0.20°, 0.17°, 0.02–0.03; male 0.20°, 0.05°, 0.02.
+
+### Photo angle (handoff open question)
+
+About 3° matters. Without camera terms, a simulated 3° turn up, down, left or right changed the fitted sliders of six photos by 54 MasterController steps on average and moved 7.5 sliders by more than 64. With them, 1.2–2.5 steps at round 2's camera settings (49 with the 2D line-up alone) ([goal5_correspondence.md](goal5_correspondence.md)). Resolution and expression are still open.
+
 ## What worked
 
 - Screenshots from the game measure each slider's effect directly, as the landmark detector sees it, and the sliders behave linearly.
@@ -59,6 +105,7 @@ How will "this looks like the person" be measured?
 ## What didn't
 
 - For about 60% of the slider halves, the mesh model's prediction is a poor guide to what the detector sees in game.
+- The round trip recovers only part of a known slider (mean 0.49–0.74 at round 2's settings), and presets of many sliders only roughly.
 
 ## Open questions
 

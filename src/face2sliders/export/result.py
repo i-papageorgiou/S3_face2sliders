@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from face2sliders.conversion_fit.align import CAMERA_TERMS
 from face2sliders.conversion_fit.fit import FitResult
 from face2sliders.conversion_fit.mapping import FIXED_SLIDERS, panel, to_mastercontroller
 from face2sliders.slider_basis.landmark_basis import SliderBasis
@@ -49,6 +50,13 @@ def result_dict(
     def mm(value: float | None) -> float | None:
         return None if value is None else round(value, 2)
 
+    camera = {}
+    if result.nuisance is not None:  # fitted with the camera terms
+        camera["camera"] = {
+            term: round(float(value), 2)
+            for term, value in zip(CAMERA_TERMS, result.nuisance, strict=True)
+        }
+
     return {
         "format_version": FORMAT_VERSION,
         "photo": photo,
@@ -69,6 +77,9 @@ def result_dict(
             "rms_start_mm": mm(result.rms_start),
             "rms_fit_mm": mm(result.rms_fit),
             "rms_holdout_mm": mm(result.rms_holdout),
+            # Head turn, camera distance and 2D line-up relative to the Sim head's camera
+            # (``conversion_fit.align.CAMERA_TERMS``); only with the camera terms.
+            **camera,
         },
     }
 

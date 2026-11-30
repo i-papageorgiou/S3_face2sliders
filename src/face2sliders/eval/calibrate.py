@@ -14,7 +14,8 @@ model with measurements, in three steps:
 3. ``build``: the landmarks become a slider basis in the model's frame and scale (a game basis):
    base = the default shot, each half's effect = (its shot − the default shot) / weight. Depth
    is 0, since a screenshot has none. The comparison against the mesh model is printed and
-   saved as CSV.
+   saved as CSV. ``build`` writes that basis as measured and, beside it, a cleaned one
+   (``nudged_points``, ``clean_basis``).
 
 Female and male Sims are calibrated separately, each in its own folder with its own presets,
 screenshots and game basis. Their heads and sliders differ too much to share one: in the mesh
@@ -44,7 +45,7 @@ import json
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import cv2
@@ -656,6 +657,116 @@ def crop_and_digest(
     return report
 
 
+# Cleaner slider data. One detection of a screenshot wobbles by about 0.3 mm, as much as many
+# sliders move the face. Each shot is detected again on slightly turned, scaled and shifted copies
+# and the points averaged; each slider's movement is then averaged with its mirror image and
+# smoothed over neighbouring landmarks. Only the movements are cleaned: the default face stays
+# the single detection.
+NUDGES = 16  # copies per screenshot, the first unchanged
+NUDGE_TURN = 3.0  # degrees, at most, either way
+NUDGE_SCALE = 0.04  # share larger or smaller, at most
+NUDGE_SHIFT = 0.02  # share of the picture's size, at most, in x and in y
+SMOOTHING = 0.5  # share of each movement taken from the average of its neighbours
+
+
+def nudges(size: tuple[int, int], count: int = NUDGES, seed: int = 0) -> list[np.ndarray]:
+    """(2, 3) affine maps from a picture's pixels to each copy's. The same set for every picture
+    of a size, so that whatever bias they have cancels between a slider's shot and the default."""
+    rng = np.random.default_rng(seed)
+    width, height = size
+    maps = [np.array([[1.0, 0, 0], [0, 1.0, 0]])]
+    for _ in range(count - 1):
+        turn = np.radians(rng.uniform(-NUDGE_TURN, NUDGE_TURN))
+        scale = 1 + rng.uniform(-NUDGE_SCALE, NUDGE_SCALE)
+        shift = rng.uniform(-NUDGE_SHIFT, NUDGE_SHIFT, 2) * size
+        linear = scale * np.array([[np.cos(turn), -np.sin(turn)], [np.sin(turn), np.cos(turn)]])
+        centre = np.array([width / 2, height / 2])
+        maps.append(np.c_[linear, centre - linear @ centre + shift])
+    return maps
+
+
+def averaged_points(image: Image.Image, digest: Callable[[bytes], dict]) -> np.ndarray | None:
+    """(478, 2) landmarks of a picture, averaged over its nudged copies, as ``photo_points``
+    gives them (pixels, y up). None when a face is found in fewer than half the copies.
+    ``digest`` turns PNG bytes into a face digest dict."""
+    rgb = np.asarray(image.convert("RGB"))
+    height, width = rgb.shape[:2]
+    maps = nudges((width, height))
+    found = []
+    for m in maps:
+        copy = cv2.warpAffine(
+            rgb, m, (width, height), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE
+        )
+        face = digest(_png(Image.fromarray(copy)))
+        if len(face.get("landmarks") or []) != 478:
+            continue
+        pixels = np.asarray(face["landmarks"])[:, :2] * face["image_size"]
+        back = (pixels - m[:, 2]) @ np.linalg.inv(m[:, :2]).T  # into the picture's own pixels
+        found.append(back * [1, -1])
+    return np.mean(found, 0) if 2 * len(found) >= len(maps) else None
+
+
+def nudged_points(
+    test_dir: Path, digest: Callable[[bytes], dict]
+) -> Callable[[str], np.ndarray | None]:
+    """``build_game_basis``'s landmark source for cleaner data: each cropped shot's averaged
+    points. Shots ``crop`` saved no landmarks for stay unused."""
+
+    def points(sid: str) -> np.ndarray | None:
+        cropped = test_dir / CROPPED_DIR / f"{sid}.png"
+        if not (test_dir / LANDMARKS_DIR / f"{sid}.face.json").is_file() or not cropped.is_file():
+            return None
+        with Image.open(cropped) as im:
+            return averaged_points(im, digest)
+
+    return points
+
+
+def mirror_pairs(canonical: np.ndarray) -> np.ndarray:
+    """(468,) each canonical landmark's mirror image (itself on the centre line)."""
+    distance = np.linalg.norm(canonical[None] - (canonical * [-1, 1, 1])[:, None], axis=2)
+    pairs = distance.argmin(1)
+    if not np.array_equal(pairs[pairs], np.arange(len(pairs))):
+        raise ValueError("The canonical face's landmarks don't pair up left and right")
+    return pairs
+
+
+def clean_basis(
+    basis: SliderBasis,
+    canonical: np.ndarray,
+    triangles: np.ndarray,
+    base: np.ndarray,
+    smoothing: float = SMOOTHING,
+) -> SliderBasis:
+    """``basis`` with every slider's movement made left/right symmetric (averaged with its mirror
+    image, as EA's sliders move both sides alike) and lightly smoothed over the canonical mesh's
+    neighbouring landmarks, on the default face ``base``. ``canonical`` and ``triangles`` come
+    from ``canonical_face``.
+
+    ``base`` is the default face as measured, from one detection: photos are detected once too,
+    and an averaged default differs from a single one (by 0.17 mm RMS on the young adult female),
+    which every fit would read as face shape.
+    """
+    pairs = mirror_pairs(canonical)
+    valid = basis.valid[:N_CANONICAL]
+    both = valid & valid[pairs]
+    deltas = basis.deltas.copy()
+    face = deltas[:, :N_CANONICAL]
+    face[:, both] = (face[:, both] + face[:, pairs[both]] * [-1, 1, 1]) / 2
+
+    neighbours = np.zeros((N_CANONICAL, N_CANONICAL))
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        neighbours[triangles[:, a], triangles[:, b]] = 1
+        neighbours[triangles[:, b], triangles[:, a]] = 1
+    neighbours[:, ~valid] = 0
+    neighbours[~valid] = 0
+    count = neighbours.sum(1)
+    has = count > 0
+    mean = np.einsum("ij,sjd->sid", neighbours[has] / count[has, None], face)
+    face[:, has] = (1 - smoothing) * face[:, has] + smoothing * mean
+    return replace(basis, base=base.copy(), deltas=deltas)
+
+
 # Landmarks → game basis
 @dataclass
 class SliderCheck:
@@ -675,14 +786,17 @@ def _rms(d: np.ndarray) -> float:
 
 
 def build_game_basis(
-    basis: SliderBasis, test_dir: Path
+    basis: SliderBasis,
+    test_dir: Path,
+    points: Callable[[str], np.ndarray | None] | None = None,
 ) -> tuple[SliderBasis, list[SliderCheck], list[str]]:
     """The game basis, the per-half comparison, and the names of halves without a shot.
 
     The default shot is put in the mesh model's frame by one 2D similarity onto the model's
     default head (eyelashes at their fixed value). The camera did not move between shots, so
     the same transform carries every shot, and each half's effect is its shot minus the default
-    shot. Halves without a usable shot get no effect, so the fit leaves them at 0.
+    shot. Halves without a usable shot get no effect, so the fit leaves them at 0. ``points``
+    gives a shot's (478, 2) landmarks (``nudged_points``); by default, those ``crop`` saved.
     """
     manifest = load_manifest(test_dir)
     if manifest["age_gender"] != basis.age_gender:
@@ -690,10 +804,11 @@ def build_game_basis(
     shots = manifest["shots"]
     by_instance = {k.instance: i for i, k in enumerate(basis.keys)}
 
-    def landmarks(sid: str) -> np.ndarray | None:
+    def saved(sid: str) -> np.ndarray | None:
         path = test_dir / LANDMARKS_DIR / f"{sid}.face.json"
         return photo_points(json.loads(path.read_text()))[:, :2] if path.is_file() else None
 
+    landmarks = points or saved
     default = next(s for s in shots if s["kind"] == "default")
     g0 = landmarks(default["id"])
     if g0 is None:

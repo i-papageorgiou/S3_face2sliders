@@ -11,6 +11,8 @@ import numpy as np
 from face2sliders.config import Config
 from face2sliders.conversion_fit import (
     BALANCE,
+    CAMERA,
+    CAMERA_PENALTY,
     DEPTH_WEIGHT,
     HOLDOUT,
     L1,
@@ -19,7 +21,14 @@ from face2sliders.conversion_fit import (
     STRATEGY,
     STRENGTH,
 )
-from face2sliders.conversion_fit.align import align_offset, align_raw, align_raw_2d, photo_points
+from face2sliders.conversion_fit.align import (
+    CAMERA_TERMS,
+    align_offset,
+    align_raw,
+    align_raw_2d,
+    camera_directions,
+    photo_points,
+)
 from face2sliders.conversion_fit.fit import FitResult, fit
 from face2sliders.conversion_fit.mapping import FIXED_SLIDERS, fixed_weights
 from face2sliders.export.result import result_dict
@@ -32,16 +41,33 @@ def basis_path(config: Config, age_gender: str) -> Path:
 
 
 def game_basis_path(config: Config, age_gender: str) -> Path:
-    """The game basis: slider effects measured in CAS screenshots (``calibrate build``)."""
+    """The game basis: slider effects measured in CAS screenshots (``calibrate build``), cleaned
+    when ``raw_game_basis_path`` stands beside it."""
     return config.data_dir / "basis" / f"{age_gender}.game.npz"
 
 
-def fit_basis_path(config: Config, age_gender: str) -> Path:
-    """The basis a fit uses unless told otherwise: the game basis when it exists, else the mesh
-    basis. In game (test 4) the game basis cut the error to the photo by 72% and the mesh basis
-    made it worse (notes/goal6_fit.md)."""
+def raw_game_basis_path(config: Config, age_gender: str) -> Path:
+    """The game basis as measured: one detection per screenshot, no averaging or smoothing."""
+    return config.data_dir / "basis" / f"{age_gender}.game.raw.npz"
+
+
+def cleaned_basis_path(config: Config, age_gender: str) -> Path | None:
+    """The cleaned game basis, or None when ``calibrate build`` hasn't made one: a ``.game.npz``
+    without the raw file beside it comes from an earlier version, which didn't clean."""
     game = game_basis_path(config, age_gender)
-    return game if game.is_file() else basis_path(config, age_gender)
+    built = game.is_file() and raw_game_basis_path(config, age_gender).is_file()
+    return game if built else None
+
+
+def fit_basis_path(config: Config, age_gender: str) -> Path:
+    """The basis a fit uses unless told otherwise: the game basis as measured when it exists,
+    else the mesh basis. In game (test 4) the game basis cut the error to the photo by 72% and
+    the mesh basis made it worse (notes/goal6_fit.md). The cleaned game basis stays opt-in until
+    blind round 2 is ranked."""
+    for path in (raw_game_basis_path(config, age_gender), game_basis_path(config, age_gender)):
+        if path.is_file():
+            return path
+    return basis_path(config, age_gender)
 
 
 def fit_face(
@@ -58,14 +84,25 @@ def fit_face(
     min_effect: float | None = None,
     strength: float | None = None,
     cap: float | None = None,
+    camera: bool = CAMERA,
+    camera_penalty: dict[str, float] | None = None,
 ) -> tuple[dict, FitResult]:
     """The ``result_dict`` for a usable digest (``face["ok"]`` true), and the raw fit.
 
     ``depth_weight`` and ``min_effect`` default by basis: ``DEPTH_WEIGHT`` and 0 for a mesh
     basis, 0 and ``NOISE_MM`` for a game basis (``basis.flat``), which is fitted in 2D.
     ``strength`` defaults by age and gender (``STRENGTH``, else 1); ``cap`` (the largest weight
-    in the result, after ``strength``; 0.5 = ±128) is off by default.
+    in the result, after ``strength``; 0.5 = ±128) is off by default. ``camera`` also solves for
+    the photo's head turn, camera distance and 2D line-up (``align.camera_directions``), reported
+    under ``fit.camera``; it needs a game basis. ``camera_penalty`` replaces entries of
+    ``CAMERA_PENALTY``: a very large one holds that term at 0.
     """
+    if camera and not basis.flat:
+        raise ValueError("The camera terms need a game basis (`calibrate build`).")
+    if camera_penalty and not camera:
+        raise ValueError("camera_penalty needs camera=True.")
+    if unknown := set(camera_penalty or {}) - set(CAMERA_TERMS):
+        raise ValueError(f"Unknown camera terms: {sorted(unknown)}")
     points = photo_points(face)
     if depth_weight is None:
         depth_weight = 0.0 if basis.flat else DEPTH_WEIGHT
@@ -82,6 +119,12 @@ def fit_face(
         target = align_offset(points, basis, canonical)
     else:
         target = align_raw(points, basis)
+    nuisance = penalty = None
+    if camera:
+        canonical, _ = canonical_face(config.landmarker_model)
+        nuisance = camera_directions(target, basis, canonical)
+        held = CAMERA_PENALTY | (camera_penalty or {})
+        penalty = np.array([held[term] for term in CAMERA_TERMS])
     # Fixed sliders (eyelashes) are part of the head the shape sliders are fitted to.
     fixed = fixed_weights(basis)
     result = fit(
@@ -97,6 +140,8 @@ def fit_face(
         min_effect=min_effect,
         strength=strength,
         cap=cap,
+        nuisance=nuisance,
+        nuisance_penalty=penalty,
     )
     result.weights = result.weights + fixed
     settings = {

@@ -33,7 +33,7 @@ CAMERA_TERMS = (
     "scale_pct",  # larger, percent
     "spin_deg",  # turned anticlockwise in the picture, degrees
 )
-CAMERA_REFERENCE_CM = 60.0
+CAMERA_REFERENCE_CM = 100.0
 
 
 def photo_points(face: dict) -> np.ndarray:

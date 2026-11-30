@@ -9,10 +9,12 @@ version is which:
    neutral letters (``andrew_A`` … ``andrew_D``), so neither the game, the helper's voice nor
    the file names give the version away. ``key.json`` holds the answer. Shot 000 is the
    calibration's default face, as in a fit test, so ``calibrate shoot`` checks the camera and
-   ``calibrate crop`` works unchanged.
-2. ``rating_sheets``: one picture per face, the photo then the shots A, B, C, D, with a second
-   row laying the photo see-through over each shot, and a ``ratings.csv`` to fill in with
-   ranks (1 = most like the person).
+   ``calibrate crop`` works unchanged. ``SETS`` holds each round's versions (``--set``).
+   Every validation test numbers its thumbnail codes from the same start, so take any earlier
+   one's presets of the same age and gender out of ``Mods\\Packages`` first.
+2. ``rating_sheets``: one picture per face, the photo then the shots A, B, C, D (A–F in round 2),
+   with a second row laying the photo see-through over each shot, and a ``ratings.csv`` to fill
+   in with ranks (1 = most like the person).
 3. ``score``: unblinds the ranks with the key and totals them per version, next to the
    landmark gap to the photo.
 
@@ -29,6 +31,8 @@ Usage::
     uv run face2sliders calibrate validation-sheets data/tests/validation1/young_adult_male
     # rank the shots in ratings.csv, then
     uv run face2sliders calibrate validation-score data/tests/validation1/young_adult_male
+
+Round 2 is the same with ``--set 2`` and its own folder (``data/tests/validationF2``).
 """
 
 from __future__ import annotations
@@ -45,7 +49,16 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from face2sliders.config import Config
+from face2sliders.conversion_fit import NOISE_MM, NOISE_MM_CLEANED
 from face2sliders.conversion_fit.align import photo_points
+from face2sliders.conversion_fit.pipeline import (
+    cleaned_basis_path,
+    fit_basis_path,
+    fit_face,
+    game_basis_path,
+    raw_game_basis_path,
+)
 from face2sliders.eval.calibrate import (
     CROP_FILE,
     CROPPED_DIR,
@@ -64,7 +77,7 @@ from face2sliders.eval.calibrate import (
 from face2sliders.eval.compare import shape_error
 from face2sliders.export.fpe_xml import face_parts, preset_blends
 from face2sliders.export.package import HEAD, preset_package_bytes, thumbnail_pngs
-from face2sliders.slider_basis.landmark_basis import N_CANONICAL, SliderBasis
+from face2sliders.slider_basis.landmark_basis import N_CANONICAL, SliderBasis, load_basis
 
 # Version → options for ``pipeline.fit_face``. "cap128": the full fit with no slider past ±128.
 VARIANTS = {
@@ -73,9 +86,33 @@ VARIANTS = {
     "half": {"strength": 0.5},
     "cap128": {"strength": 1.0, "cap": 0.5},
 }
+# Round 2 (notes/goal6_fit.md): round 1's winner against full-strength fits with the camera terms,
+# at two penalties each on the slider data as measured ("raw") and cleaned ("data", see
+# ``fit_version``). The automatic checks disagree on the two, so the eye decides. "lineup" has the
+# camera terms' free 2D line-up only, with head turn and closeness held at 0, to tell which part
+# of them a win comes from. Every setting is given, so that the versions stay the same if the
+# defaults change.
+_RAW = {"data": "raw", "min_effect": NOISE_MM}
+_CLEANED = {"data": "cleaned", "min_effect": NOISE_MM_CLEANED}
+_CAMERA = {"camera": True, "strength": 1.0, "l1": 1.0}
+LINEUP_ONLY = {"up_deg": 1e9, "right_deg": 1e9, "closeness": 1e9}  # a ``camera_penalty``
+ROUND_2 = {
+    "half": {**_RAW, "camera": False, "strength": 0.5, "l1": 1.0, "l2": 1.0},
+    "lineup_l2_15": {**_CAMERA, **_RAW, "camera_penalty": LINEUP_ONLY, "l2": 15.0},
+    "raw_l2_15": {**_CAMERA, **_RAW, "l2": 15.0},
+    "raw_l2_30": {**_CAMERA, **_RAW, "l2": 30.0},
+    "cleaned_l2_15": {**_CAMERA, **_CLEANED, "l2": 15.0},
+    "cleaned_l2_30": {**_CAMERA, **_CLEANED, "l2": 30.0},
+}
+SETS = {1: VARIANTS, 2: ROUND_2}  # `calibrate validation --set`
 LETTERS = "ABCDEFGH"
 KEY = "key.json"
 PREDICTED = "predicted.json"
+PREDICTED_NOTE = (
+    "Reference only, not for comparing versions: every gap is predicted with one slider basis "
+    "(the cleaned one in round 2) and without the version's camera terms. Scoring doesn't read "
+    "this file."
+)
 SHEETS_DIR = "sheets"
 # The photo's share in a rating sheet's overlay row. Over half, since the Sim's stronger colours
 # hide the photo in an even mix.
@@ -92,6 +129,30 @@ def find_photo(face_json: Path) -> Path | None:
             if (face_json.parent / name).is_file():
                 return face_json.parent / name
     return None
+
+
+def load_bases(config: Config, age_gender: str) -> dict[str, SliderBasis]:
+    """The bases a version can be fitted with, those that exist: "default" (what `fit` uses),
+    "raw" (the game basis as measured) and "cleaned" (made by ``calibrate build``)."""
+    raw = raw_game_basis_path(config, age_gender)
+    if not raw.is_file():
+        raw = game_basis_path(config, age_gender)  # an earlier build's: as measured
+    paths = {
+        "default": fit_basis_path(config, age_gender),
+        "raw": raw,
+        "cleaned": cleaned_basis_path(config, age_gender),
+    }
+    return {name: load_basis(path) for name, path in paths.items() if path and path.is_file()}
+
+
+def fit_version(
+    face: dict, name: str, bases: dict[str, SliderBasis], config: Config, options: dict
+) -> dict:
+    """The ``result_dict`` for one version: ``options`` for ``pipeline.fit_face``, plus
+    "data", which of ``load_bases`` to fit with ("default" when not given)."""
+    options = dict(options)
+    basis = bases[options.pop("data", "default")]
+    return fit_face(face, name, basis, config, **options)[0]
 
 
 def predicted_points(basis: SliderBasis, result: dict) -> np.ndarray:
@@ -146,7 +207,8 @@ def write_validation(
     }
     shots, key = [default], {}
     mask = _canonical(basis)
-    predicted: dict[str, dict] = {}  # shot id (or "<face> default") → predicted gap to photo
+    # Shot id (or "<face> default") → predicted gap to the photo, beside a note on its limits.
+    predicted: dict[str, dict | str] = {"note": PREDICTED_NOTE}
     for face_name, versions in fits.items():
         photo = photo_points(faces[face_name])[:, :2]
         predicted.setdefault(f"{face_name} default", shape_error(basis.base[:, :2], photo, mask))
@@ -408,5 +470,7 @@ def format_score(scores: list[VersionScore], age_gender: str) -> str:
         gap = "" if s.mean_gap is None else f"{s.mean_gap:.2f}%"
         rows.append(f"{s.version:15s}{s.faces:6d}{s.mean_rank:11.2f}{s.firsts:8d}{gap:>14s}")
     if scores:
-        rows.append(f"\nBest by eye: {scores[0].version} ({VARIANTS.get(scores[0].version, {})})")
+        best = scores[0].version
+        round_1 = all(s.version in VARIANTS for s in scores)
+        rows.append(f"\nBest by eye: {best} ({(VARIANTS if round_1 else ROUND_2).get(best, {})})")
     return "\n".join(rows)

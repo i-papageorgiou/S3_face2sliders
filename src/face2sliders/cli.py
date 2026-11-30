@@ -96,6 +96,9 @@ def _cmd_fit(args: argparse.Namespace) -> int:
     if basis.flat and args.strategy == "offset":
         print("The offset strategy needs a mesh basis; a game basis has no depth.", file=sys.stderr)
         return 1
+    if args.camera and not basis.flat:
+        print("--camera needs a game basis (`calibrate build`).", file=sys.stderr)
+        return 1
     out, result = fit_face(
         face,
         args.face.name,
@@ -110,6 +113,7 @@ def _cmd_fit(args: argparse.Namespace) -> int:
         min_effect=args.min_effect,
         strength=args.strength,
         cap=None if args.cap is None else args.cap / 256,
+        camera=args.camera,
     )
     write_result(out, args.output)
     # Preset name from the photo's name: "example1.face.json" → "f2s_example1". The name sets the
@@ -128,6 +132,11 @@ def _cmd_fit(args: argparse.Namespace) -> int:
     )
     if result.rms_holdout is not None:
         summary += f" (held-out landmarks: {result.rms_holdout:.2f} mm)"
+    if found := out["fit"].get("camera"):
+        summary += (
+            f"\nPhoto against the game's camera: chin up {found['up_deg']:+.1f}°, turned right "
+            f"{found['right_deg']:+.1f}°, closeness {found['closeness']:+.2f}"
+        )
     for path in (args.output, args.fpe_xml, args.package):
         if path:
             summary += f"\nWrote {path}"
@@ -169,7 +178,12 @@ def _cmd_calibrate_presets(args: argparse.Namespace) -> int:
 def _cmd_calibrate_fit_test(args: argparse.Namespace) -> int:
     import shutil
 
-    from face2sliders.conversion_fit.pipeline import basis_path, fit_face
+    from face2sliders.conversion_fit.pipeline import (
+        basis_path,
+        fit_basis_path,
+        fit_face,
+        game_basis_path,
+    )
     from face2sliders.eval.calibrate import CROP_FILE, FIT_TEST, write_fit_test
     from face2sliders.slider_basis import load_basis
 
@@ -179,7 +193,10 @@ def _cmd_calibrate_fit_test(args: argparse.Namespace) -> int:
         print(f"Not usable: {args.face}", file=sys.stderr)
         return 1
     mesh_path = basis_path(config, args.age_gender)
-    paths = {"mesh": mesh_path, "game": mesh_path.with_name(f"{args.age_gender}.game.npz")}
+    game_path = fit_basis_path(config, args.age_gender)  # the game basis `fit` uses, if built
+    if game_path == mesh_path:
+        game_path = game_basis_path(config, args.age_gender)  # not built: report it missing
+    paths = {"mesh": mesh_path, "game": game_path}
     if lacking := [str(p) for p in paths.values() if not p.is_file()]:
         print(f"Missing slider basis: {', '.join(lacking)}", file=sys.stderr)
         return 1
@@ -313,11 +330,15 @@ def _cmd_calibrate_brows_build(args: argparse.Namespace) -> int:
 
 
 def _cmd_calibrate_validation(args: argparse.Namespace) -> int:
-    from face2sliders.conversion_fit.pipeline import fit_basis_path, fit_face
-    from face2sliders.eval.validation import VARIANTS, find_photo, write_validation
+    from face2sliders.eval.validation import (
+        SETS,
+        find_photo,
+        fit_version,
+        load_bases,
+        write_validation,
+    )
     from face2sliders.face_digestion.landmarks import load_landmarker
     from face2sliders.face_digestion.main import digest
-    from face2sliders.slider_basis import load_basis
 
     config = load_config(args.config)
     faces, photos = {}, {}
@@ -336,21 +357,41 @@ def _cmd_calibrate_validation(args: argparse.Namespace) -> int:
                 print(f"No photo beside {path}: pass the image instead", file=sys.stderr)
                 return 1
             faces[name], photos[name] = face, photo
-    basis = load_basis(fit_basis_path(config, args.age_gender))
-    if not basis.flat:
+    versions = SETS[args.set]
+    bases = load_bases(config, args.age_gender)
+    if "raw" not in bases:
         print(f"No in-game data for {args.age_gender}: run `calibrate build`", file=sys.stderr)
         return 1
+    if any(o.get("data") == "cleaned" for o in versions.values()) and "cleaned" not in bases:
+        print(
+            f"No cleaned in-game data for {args.age_gender}: run `calibrate build`",
+            file=sys.stderr,
+        )
+        return 1
     fits = {
-        name: {v: fit_face(face, name, basis, config, **opts)[0] for v, opts in VARIANTS.items()}
+        name: {v: fit_version(face, name, bases, config, o) for v, o in versions.items()}
         for name, face in faces.items()
     }
     out_dir = args.output / args.age_gender
     calibration = args.calibration or config.data_dir / "tests" / "test3" / args.age_gender
-    shots = write_validation(fits, faces, photos, basis, out_dir, args.output.name, calibration)
+    # predicted.json is for reference only: one basis for every version (see PREDICTED_NOTE).
+    shots = write_validation(
+        fits,
+        faces,
+        photos,
+        bases.get("cleaned", bases["raw"]),
+        out_dir,
+        args.output.name,
+        calibration,
+        seed=args.set - 1,  # another order of letters than the earlier round's
+    )
     print(
-        f"{len(faces)} faces × {len(VARIANTS)} versions = {len(shots) - 1} presets, plus the "
+        f"{len(faces)} faces × {len(versions)} versions = {len(shots) - 1} presets, plus the "
         f"default face (000), in {out_dir / 'presets'}. Versions are hidden behind letters; "
         f"the key is {out_dir / 'key.json'}.\n"
+        f"First take every earlier validation preset for {args.age_gender} Sims out of "
+        "Mods\\Packages (any f2s_validation... file, from an earlier run of this one too): "
+        "they carry the same thumbnail codes, so the screenshot helper would confuse them.\n"
         "Copy the presets into Mods\\Packages, then: "
         f"uv run face2sliders calibrate shoot {out_dir}",
         file=sys.stderr,
@@ -444,38 +485,58 @@ def _cmd_calibrate_crop(args: argparse.Namespace) -> int:
 def _cmd_calibrate_build(args: argparse.Namespace) -> int:
     from itertools import combinations
 
-    from face2sliders.conversion_fit.pipeline import basis_path
+    from face2sliders.conversion_fit.pipeline import (
+        basis_path,
+        game_basis_path,
+        raw_game_basis_path,
+    )
     from face2sliders.eval.calibrate import (
         REPORT,
         build_game_basis,
         calibration_dirs,
+        clean_basis,
         compare_bases,
         format_checks,
         format_difference,
         load_manifest,
+        nudged_points,
         write_report,
     )
-    from face2sliders.slider_basis import load_basis, save_basis
+    from face2sliders.face_digestion.landmarks import load_landmarker
+    from face2sliders.face_digestion.main import digest
+    from face2sliders.slider_basis import canonical_face, load_basis, save_basis
 
     config = load_config(args.config)
+    canonical, triangles = canonical_face(config.landmarker_model)
     mesh, game = {}, {}
-    for folder in calibration_dirs(args.test_dir):
-        age_gender = load_manifest(folder)["age_gender"]
-        path = basis_path(config, age_gender)
-        mesh[age_gender] = load_basis(path)
-        try:
-            game[age_gender], checks, missing = build_game_basis(mesh[age_gender], folder)
-        except FileNotFoundError as e:
-            print(f"{age_gender}: skipped ({e})", file=sys.stderr)
-            continue
-        out = path.with_name(f"{age_gender}.game.npz")
-        save_basis(game[age_gender], out)
-        report = write_report(checks, folder / REPORT)
-        print(f"== {age_gender}: in game vs the mesh model, least alike first\n")
-        print(format_checks(checks))
-        print(f"\n{len(checks)} slider halves measured; wrote {out} and {report}", file=sys.stderr)
-        if missing:
-            print(f"Not measured (left at 0 in the fit): {', '.join(missing)}", file=sys.stderr)
+    with load_landmarker(config.landmarker_model) as landmarker:
+        for folder in calibration_dirs(args.test_dir):
+            age_gender = load_manifest(folder)["age_gender"]
+            mesh[age_gender] = load_basis(basis_path(config, age_gender))
+            try:
+                raw, checks, missing = build_game_basis(mesh[age_gender], folder)
+                print(f"{age_gender}: detecting the cropped shots again…", file=sys.stderr)
+                points = nudged_points(folder, lambda png: digest(png, landmarker).to_dict())
+                averaged, _, unaveraged = build_game_basis(mesh[age_gender], folder, points)
+            except FileNotFoundError as e:
+                print(f"{age_gender}: skipped ({e})", file=sys.stderr)
+                continue
+            game[age_gender] = raw
+            raw_out = save_basis(raw, raw_game_basis_path(config, age_gender))
+            cleaned = clean_basis(averaged, canonical, triangles, base=raw.base)
+            out = save_basis(cleaned, game_basis_path(config, age_gender))
+            report = write_report(checks, folder / REPORT)
+            print(f"== {age_gender}: in game vs the mesh model, least alike first\n")
+            print(format_checks(checks))
+            print(
+                f"\n{len(checks)} slider halves measured; wrote {raw_out} (as measured, what `fit` "
+                f"uses), {out} (cleaned) and {report}",
+                file=sys.stderr,
+            )
+            if missing:
+                print(f"Not measured (left at 0 in the fit): {', '.join(missing)}", file=sys.stderr)
+            if lost := sorted(set(unaveraged) - set(missing)):
+                print(f"Not in the cleaned data (left at 0): {', '.join(lost)}", file=sys.stderr)
     if not game:
         print(f"No calibration with landmarks found in {args.test_dir}", file=sys.stderr)
         return 1
@@ -484,6 +545,34 @@ def _cmd_calibrate_build(args: argparse.Namespace) -> int:
         print("In game:\n" + format_difference(compare_bases(game[a], game[b])))
         print("Mesh model:\n" + format_difference(compare_bases(mesh[a], mesh[b])))
     return 0
+
+
+def _cmd_calibrate_round_trip(args: argparse.Namespace) -> int:
+    from face2sliders.eval.calibrate import calibration_dirs, load_manifest
+    from face2sliders.eval.round_trip import format_trips, round_trip
+    from face2sliders.eval.validation import load_bases
+
+    config = load_config(args.config)
+    shown = 0
+    for folder in calibration_dirs(args.test_dir):
+        age_gender = load_manifest(folder)["age_gender"]
+        bases = load_bases(config, age_gender)
+        if "raw" not in bases:
+            print(f"No in-game data for {age_gender}: run `calibrate build`", file=sys.stderr)
+            continue
+        if "cleaned" not in bases:
+            print(
+                f"No cleaned in-game data for {age_gender} (run `calibrate build`): "
+                "old settings only",
+                file=sys.stderr,
+            )
+        trips = round_trip(folder, bases, config)
+        if not trips:
+            print(f"No shots of known values with landmarks in {folder}", file=sys.stderr)
+            continue
+        print(f"== {age_gender}: {folder}\n\n{format_trips(trips)}\n")
+        shown += 1
+    return 0 if shown else 1
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
@@ -536,8 +625,15 @@ def main(argv: list[str] | None = None) -> int:
         "--basis",
         type=Path,
         default=None,
-        help="default: data/basis/<age-gender>.game.npz, measured in game (`calibrate build`), "
-        "when it exists, else data/basis/<age-gender>.npz, from the 3D head model",
+        help="default: data/basis/<age-gender>.game.raw.npz, measured in game (`calibrate "
+        "build`), when it exists, else .game.npz, else <age-gender>.npz, from the 3D head model; "
+        "after `calibrate build`, .game.npz holds the cleaned game data",
+    )
+    fit.add_argument(
+        "--camera",
+        action="store_true",
+        help="also solve for the photo's head turn, camera distance and 2D line-up, so they "
+        "aren't read as face shape (needs a game basis)",
     )
     fit.add_argument(
         "--strategy",
@@ -576,7 +672,8 @@ def main(argv: list[str] | None = None) -> int:
         type=float,
         default=None,
         help=f"leave out slider halves moving the face less than this, mm (default "
-        f"{defaults.NOISE_MM} for a game basis: its measurement noise; 0 for a mesh basis)",
+        f"{defaults.NOISE_MM} for a game basis: its measurement noise; 0 for a mesh basis); "
+        f"{defaults.NOISE_MM_CLEANED} suits the cleaned game basis",
     )
     fit.add_argument(
         "--strength",
@@ -662,11 +759,20 @@ def main(argv: list[str] | None = None) -> int:
 
     validation = cal.add_parser(
         "validation",
-        help="presets of several faces, each at full, ¾, ½ strength and capped at ±128, under "
-        "hidden letters, for a blind by-eye rating",
+        help="presets of several faces, each fitted several ways, under hidden letters, for a "
+        "blind by-eye rating",
     )
     validation.add_argument(
         "faces", type=Path, nargs="+", help="photos, or .face.json files with the photo beside"
+    )
+    validation.add_argument(
+        "--set",
+        type=int,
+        default=1,
+        choices=[1, 2],
+        help="1: full, ¾, ½ strength and capped at ±128 (default); 2: round 1's half strength "
+        "against camera terms at penalties 15 and 30, on the game data as measured and cleaned, "
+        "and their 2D line-up alone at 15",
     )
     validation.add_argument("--age-gender", default=defaults.AGE_GENDER, choices=AGE_GENDERS)
     validation.add_argument(
@@ -730,12 +836,22 @@ def main(argv: list[str] | None = None) -> int:
     crop.set_defaults(func=_cmd_calibrate_crop)
 
     build = cal.add_parser(
-        "build", help="turn the landmarks into a game basis per age and gender, and compare them"
+        "build",
+        help="turn the landmarks into game bases (as measured and cleaned) per age and gender, "
+        "and compare them",
     )
     build.add_argument(
         "test_dir", type=Path, help="test folder, or one age-and-gender folder in it"
     )
     build.set_defaults(func=_cmd_calibrate_build)
+
+    trip = cal.add_parser(
+        "round-trip",
+        help="fit game screenshots of known slider values, old and new settings, and report "
+        "how much is recovered",
+    )
+    trip.add_argument("test_dir", type=Path, help="test folder, or one age-and-gender folder in it")
+    trip.set_defaults(func=_cmd_calibrate_round_trip)
 
     serve = sub.add_parser("serve", help="run the CAS Studio page with live photo analysis")
     serve.add_argument("--port", type=int, default=8765)
