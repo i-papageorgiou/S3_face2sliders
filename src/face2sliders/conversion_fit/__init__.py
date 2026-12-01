@@ -41,7 +41,8 @@ NOISE_MM_CLEANED = 0.2
 STRENGTH = {"young_adult_female": 0.5, "young_adult_male": 0.5}
 # Degrees the photo's head is tipped nose-down before it is lined up on a game basis
 # (``align.tilt_points``, `fit --tilt`). The game's default view shows the nose lower than a level
-# head, by an amount not yet settled (notes/goal6_fit.md, head angle): 0 until blind round 3.
+# head, by an amount not yet settled (notes/goal6_fit.md, head angle). 0: blind round 3 was
+# inconclusive, and the user kept 0.
 TILT_DEG = 0.0
 # Off by default (`fit --camera`): no camera version won blind round 2 (notes/goal6_fit.md).
 CAMERA = False

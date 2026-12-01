@@ -233,7 +233,7 @@ The photo's up/down head angle differs from the CAS camera's view of the default
 - **Camera terms miss it:** for Marisa they find −0.6° to +0.3°, where +3° to +9° was expected; for Maggie −3.1° to −2.4°, where +0.4° to +3° was expected.
 - **Nose width.** Width over face width: average face 0.233, default Sim female 0.268, studio portrait 0.269, passport scan 0.304, selfies 0.30–0.33. Camera closeness is a likely cause of the wide selfies, but these are different people, and the camera terms did not remove it.
 
-### Blind round 3: photo tilt (built 2026-11-30, not yet shot)
+### Blind round 3: photo tilt (2026-11-30)
 
 **Question:** does a photo look better in game when its head is first tipped nose-down towards the game's view, and by how much?
 
@@ -264,6 +264,8 @@ The photo's up/down head angle differs from the CAS camera's view of the default
 - If 0° wins on every face, tilting as built doesn't help: keep conversion_fit.TILT_DEG at 0. The 0° version matches round 2's winner and may be recognised, so this is weaker evidence than a win by another tilt.
 - Any other pattern is inconclusive: no change to defaults.
 
+**Reading the notes** (fixed after the ranks came in, before any answer file was opened): "hard to tell a difference" was written on four of the five faces without naming a pair. Both readings are applied: (a) the top two are a near-tie; (b) all four versions are, so the face has no preferred tilt. A conclusion stands only if it holds under both.
+
 **Judging:** tilt changes the whole face, not only the nose: at 9°, 12–17 sliders move by more than 32 steps (table below). The rater judges the whole face, and adds one line per face in the `notes` column on what differs between their top two. Each face gets exactly one first place; lower places may tie. If two versions are hard to separate, the rater still picks one and writes the near-tie in the notes column (e.g. "A and C close"); for the order test a marked near-tie counts as a tie.
 
 **Blinding limit:** Maggie's and Marisa's 0° version sets the same sliders as a round 2 preset (checked): the half-strength winner. It may be recognised. Don't look at the earlier rounds' sheets while ranking.
@@ -291,6 +293,198 @@ By the average-face estimate, a 6–9° winner on Marisa or the male selfie woul
 
 **After rating:** report every slider change per version, so that side effects (NostrilHeight above all) can be checked against the ranks.
 
+#### Result (ranked 2026-11-30): inconclusive, no change to defaults
+
+Ranks by eye, 1 = most like the person. All sets were ranked before any was scored.
+
+| face | 0° | 3° | 6° | 9° | note |
+|---|---|---|---|---|---|
+| Maggie | 4 | 2 | 1 | 3 | hard to tell a difference |
+| Marisa | 4 | 1 | 3 | 2 | hard to tell a difference |
+| studio | 4 | 3 | 2 | 1 |  |
+| male selfie | 3 | 2 | 4 | 1 | hard to tell a difference |
+| passport | 3 | 4 | 2 | 1 | hard to tell a difference |
+| mean | 3.6 | 2.4 | 2.4 | 1.6 | |
+
+**What the notes mean:** the rater confirmed, after the result was reported, that "hard to tell a difference" meant all four versions (reading (b)). So Maggie, Marisa, the male selfie and the passport scan have no preferred tilt; their ranks above carry no preference, and the mean row (and `validation-score`, which counts them) shouldn't be read as a win for 9°. Only the studio portrait has one: 9°, with the rest in tilt order.
+
+**Against the reading rule:**
+
+| rule | outcome |
+|---|---|
+| order between faces (female and male) | untestable: only one face has a preference |
+| same tilt preferred on every face, or 9° or 0° on every face | no: four faces have none |
+| 9° on Maggie | no preference on Maggie |
+
+So the angle explanation is neither supported nor contradicted: no change to defaults (`TILT_DEG` stays 0).
+
+**Decision (user, 2026-11-30):** go forward with 0° tilt and keep the other changes: young adult half strength, the `fit --tilt` option (off), `--seed` and the ranked-folder guard. Camera terms and cleaned data stay selectable and off.
+
+**One face only, not part of the rule:** the studio portrait's NoseHeight is 0 at 3, 6 and 9°, so its preference for more tilt is not about nose lift between those three: mouth, eye corners and nose bridge differ.
+
+**Shot check** (after ranking): female 12 of 12 shots closest to their own preset's prediction; male 6 of 8, each miss nearer a neighbouring tilt by 2% or less.
+
+**Male set of blind round 1:** only the selfie got a first place, which went to half strength; the passport scan was not ranked. The rater's note on both: none look accurate. (Shot check: selfie 4 of 4, passport 1 of 4, misses by 4% or less between strengths that look alike.)
+
+**What this means:** on four of five faces, tilts of up to 9° could not be told apart by eye, although 9° moves 12–17 sliders by more than 32 steps: changes of that size are not a useful thing to test by eye here. Also, the male fits did not look like the person at any strength tried. That bears on go/no-go criterion 3 of the handoff (results recognisable to people who know the subject).
+
+##### Slider values per tilt (MasterController)
+
+*Maggie*
+
+| slider | 0° | 3° | 6° | 9° |
+|---|---|---|---|---|
+| **rank by eye** | 4 | 2 | 1 | 3 |
+| MouthDefinition | +0 | +0 | +113 | +128 |
+| UpperLipWidth | +128 | +72 | +12 | +23 |
+| EyesUpperLidFlat | +99 | +0 | +0 | +0 |
+| BridgeWidth | +0 | +0 | +68 | +94 |
+| ChinScale | +0 | -60 | -85 | -91 |
+| MouthCurve | +0 | +0 | +0 | -89 |
+| MouthHeight | +0 | +0 | +0 | -77 |
+| BrowHeight | -66 | -80 | -110 | -128 |
+| LowerLipThickness | -57 | -56 | +0 | +0 |
+| EyeShape | +0 | -55 | -45 | -41 |
+| ChinHeight | +51 | +0 | +0 | +0 |
+| EyeCornerHeight | +78 | +124 | +128 | +128 |
+| NoseHeight | +46 | +24 | +0 | +0 |
+| JawShape | -41 | +0 | +0 | +0 |
+| BrowRotate | +15 | +30 | +47 | +48 |
+| FaceHeight | +33 | +19 | +13 | +0 |
+| JawHeight | -33 | -26 | -19 | +0 |
+| MouthWidth | +102 | +125 | +128 | +128 |
+| HeadWidth | -103 | -113 | -128 | -128 |
+| EyeHeight | +0 | +0 | +4 | +18 |
+| EyeDistance | +58 | +57 | +61 | +64 |
+| UpperLipThickness | +0 | +0 | +0 | -4 |
+
+Same at every tilt: EyesApex +128, NoseWidth +128.
+
+*Marisa*
+
+| slider | 0° | 3° | 6° | 9° |
+|---|---|---|---|---|
+| **rank by eye** | 4 | 1 | 3 | 2 |
+| JawShape | -128 | -95 | +0 | +0 |
+| EyeCornerHeight | +0 | +0 | +31 | +108 |
+| EyeShape | -10 | -4 | -54 | -106 |
+| MouthHeight | +0 | -53 | -78 | -98 |
+| NoseBridgeHeight | +34 | +48 | +127 | +128 |
+| UpperLipShape | +84 | +0 | +0 | +0 |
+| JawHeight | -13 | -2 | +0 | +69 |
+| ChinScale | +80 | +0 | +0 | +0 |
+| NoseHeight | +128 | +105 | +73 | +53 |
+| ChinHeight | +71 | +57 | +67 | +5 |
+| EyeScale | -63 | -73 | -56 | -24 |
+| MouthWidth | +78 | +37 | +36 | +39 |
+| BrowCurve | +28 | +0 | +0 | +0 |
+| EyesApex | +106 | +111 | +101 | +128 |
+| BrowHeight | -79 | -79 | -90 | -93 |
+| FaceHeight | +3 | +10 | +14 | +0 |
+| HeadWidth | -50 | -54 | -53 | -55 |
+| EyeHeight | +0 | +0 | +0 | +4 |
+| NoseScale | -2 | +0 | +0 | +0 |
+
+Same at every tilt: EyeDistance +128, NoseWidth +128.
+
+*studio*
+
+| slider | 0° | 3° | 6° | 9° |
+|---|---|---|---|---|
+| **rank by eye** | 4 | 3 | 2 | 1 |
+| BridgeWidth | +0 | +53 | +128 | +128 |
+| MouthCurve | +0 | +0 | -53 | -128 |
+| MouthDefinition | +0 | +0 | +53 | +128 |
+| EyeCornerHeight | +22 | +73 | +119 | +128 |
+| MouthHeight | -11 | -35 | -74 | -105 |
+| NostrilHeight | +23 | +94 | +58 | +13 |
+| EyesApex | +1 | +45 | +76 | +45 |
+| JawShape | -53 | -19 | +0 | +18 |
+| ChinHeight | +52 | +35 | +3 | +0 |
+| JawDepth | +48 | +0 | +0 | +0 |
+| LowerLipWidth | -48 | -21 | +0 | +0 |
+| UpperLipWidth | +44 | +28 | +0 | +0 |
+| FaceHeight | +42 | +3 | +0 | +0 |
+| JawHeight | -32 | -17 | -6 | +10 |
+| BrowHeight | -57 | -64 | -60 | -97 |
+| EyeShape | -70 | -71 | -75 | -103 |
+| ChinScale | +0 | -2 | -31 | -29 |
+| EyeHeight | +0 | +26 | +24 | +30 |
+| NoseHeight | +26 | +0 | +0 | +0 |
+| UpperLipShape | +25 | +13 | +0 | +0 |
+| JawWidth | +12 | +10 | +0 | -12 |
+| NoseBridgeHeight | +0 | +0 | +0 | +22 |
+| LowerLipShape | +19 | +0 | +0 | +0 |
+| NoseWidth | +18 | +0 | +0 | +0 |
+| EyeScale | -26 | -33 | -39 | -22 |
+| BrowRotate | +5 | +10 | +7 | +21 |
+| EyeDistance | -33 | -32 | -26 | -19 |
+| HeadWidth | -33 | -33 | -35 | -45 |
+| EyeRotation | +0 | +0 | +0 | +1 |
+
+Same at every tilt: .
+
+*male selfie*
+
+| slider | 0° | 3° | 6° | 9° |
+|---|---|---|---|---|
+| **rank by eye** | 3 | 2 | 4 | 1 |
+| JawWidth | +128 | +128 | +46 | -47 |
+| NostrilHeight | +33 | -33 | -103 | -128 |
+| LowerLipThickness | +0 | +65 | +128 | +128 |
+| UpperLipThickness | +121 | +64 | +22 | +0 |
+| JawDepth | -128 | -121 | -80 | -18 |
+| JawCheekJowls | +0 | +0 | +53 | +106 |
+| EyeLidHeight | +0 | +0 | +40 | +78 |
+| CheekFullness | +6 | +5 | +30 | +65 |
+| BrowHeight | +128 | +118 | +97 | +73 |
+| BrowRotate | +30 | +49 | +69 | +83 |
+| ChinScale | -78 | -126 | -128 | -128 |
+| JawShape | -38 | +0 | +0 | +0 |
+| NoseRotate | +36 | +0 | +0 | +0 |
+| EyeRotation | +0 | +0 | +9 | +34 |
+| BrowCurve | +26 | +0 | +0 | +0 |
+| HeadWidth | -120 | -128 | -120 | -103 |
+| ChinHeight | -128 | -128 | -128 | -107 |
+| NoseHeight | +90 | +97 | +90 | +76 |
+| EyeScale | +0 | -2 | -4 | -12 |
+| EyeDistance | +23 | +20 | +23 | +29 |
+| FaceHeight | +0 | +6 | +3 | +0 |
+| JawHeight | -6 | -4 | +0 | -2 |
+| EyeHeight | +0 | +0 | +0 | +1 |
+
+Same at every tilt: EyeShape -128, EyesUpperLidFlat +128, MouthHeight -128, MouthWidth +128, NoseWidth +128, UpperLipShape +128.
+
+*passport*
+
+| slider | 0° | 3° | 6° | 9° |
+|---|---|---|---|---|
+| **rank by eye** | 3 | 4 | 2 | 1 |
+| JawWidth | +128 | +52 | -75 | -128 |
+| ChinScale | +0 | -60 | -102 | -128 |
+| EyeLidHeight | +0 | +0 | +52 | +128 |
+| LowerLipThickness | -102 | -105 | -59 | +0 |
+| CheekFullness | +1 | +38 | +100 | +84 |
+| MouthCurve | +47 | +0 | +0 | -44 |
+| ChinDepth | +0 | +0 | +30 | +81 |
+| NostrilHeight | -56 | -86 | -99 | -128 |
+| NoseHeight | +53 | +39 | +15 | +0 |
+| EyesUpperLidFlat | +77 | +91 | +123 | +128 |
+| BrowHeight | +50 | +19 | +0 | +0 |
+| EyesApex | +27 | +9 | +0 | -13 |
+| BrowRotate | +67 | +85 | +99 | +105 |
+| ChinHeight | -92 | -128 | -128 | -111 |
+| EyeCornerHeight | +0 | +0 | +0 | +30 |
+| MouthWidth | +0 | +0 | +8 | +27 |
+| HeadWidth | -112 | -118 | -107 | -94 |
+| JawDepth | -128 | -128 | -106 | -123 |
+| EyeHeight | +27 | +38 | +37 | +18 |
+| EyeScale | +0 | +0 | +0 | -14 |
+| JawHeight | -6 | -4 | -9 | -15 |
+| NoseRotate | +3 | +0 | +0 | +0 |
+
+Same at every tilt: EyeShape -128, MouthHeight -128, NoseWidth +128.
+
 ## What worked
 
 - Fitting against the slider effects measured in game: in game (test 4) the face goes from 2.34% to 0.65–0.69% from the photo; the estimate was 0.47–0.49%.
@@ -304,10 +498,11 @@ By the average-face estimate, a 6–9° winner on Marisa or the male selfie woul
 
 - ~~Drop the halves within the noise, or keep them?~~ Test 4: a tie within noise (0.69% vs 0.65%); the cut stays the default for its 4 fewer sliders.
 - ~~Do slider effects add up?~~ Test 4: nearly. Combined, they land 0.6% from the prediction, against 0.19% noise.
-- Few faces so far. Photo distance and angle matter: test 5's close-range selfie pushed 10 sliders to the end of their range. Blind rounds 1 and 2 are ranked (female; Maggie and Marisa both times). The male set of round 1 is shot but not ranked. Round 3 (female and male) is built but not yet shot.
+- Few faces so far. Photo distance and angle matter: test 5's close-range selfie pushed 10 sliders to the end of their range. Blind rounds 1 and 2 are ranked (female; Maggie and Marisa both times). Round 3 (female and male, tilt) was ranked and was inconclusive; of round 1's male set only one first place was given.
 - The remaining 0.6% gap: is it the camera's perspective, slider combinations, or the detector? A second calibration pass at a different camera distance could tell.
 - ~~Should young adult female fits default to half strength, like male ones?~~ Yes, provisionally (blind rounds 1 and 2).
 - ~~Blind round 2: do camera terms and a stronger penalty beat half strength by eye?~~ No, not at full strength. Do they help at half strength?
-- Does turning the photo to the CAS camera's angle look better by eye, and by how much should it turn? Blind round 3 (above), not yet shot.
+- Does turning the photo to the CAS camera's angle look better by eye, and by how much should it turn? Blind round 3 (above) could not tell.
+- Why do the male fits not look like the person at any strength or tilt tried? Which features are wrong has not been asked yet.
 - Fitting the difference from an average human face (`offset`) on the game data would need an average of detector output on frontal photos taken from 1 m or more: MediaPipe's canonical face is not that (round 2 review), and there are too few such photos yet.
 - ~~Should the cleaned data use a lower noise cut than 0.3 mm?~~ Yes, 0.2 mm (review follow-up above).
