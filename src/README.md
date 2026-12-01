@@ -2,7 +2,11 @@
 
 All code lives in the `face2sliders` package. The plan behind each subpackage is in [docs/HANDOFF_sims3_face_to_sliders.md](../docs/HANDOFF_sims3_face_to_sliders.md), and findings so far go in [notes/](../notes/).
 
+<<<<<<< HEAD
 > **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/` and the JSON part of `export/` have a first, unvalidated version; `eval/` has a first landmark comparison (`compare.py`: photo vs model vs in-game screenshot). Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
+=======
+> **Status.** `face_digestion/` handles photo checks, face landmarks and the local CAS Studio server. `slider_basis/` builds the EA slider basis. Fitting, export and evaluation are planned.
+>>>>>>> main
 
 The pipeline has three steps:
 
@@ -16,21 +20,11 @@ The sections below follow that order.
 
 ```
 src/face2sliders/
+├── __init__.py         Package version
 ├── cli.py              Command-line entry point (`uv run face2sliders ...`)
 ├── config.py           Resolves game/Mods paths and user settings
-│
-│   Step 1: read in the face
-├── face_digestion/     photo -> checks + 478 face landmarks
-│
-│   Step 2: understand the Sims face data
-├── slider_basis/       read EA slider data out of .package files and sample it at the face landmarks
-│
-│   Step 3: apply it to Sims 3
-├── conversion_fit/     align the landmarks, fit slider weights, convert to MasterController values
-├── export/             write the JSON result and Face Preset Editor XML
-│
-│   Checking the result
-└── eval/               measure whether the result looks like the person
+├── face_digestion/     Checks photos and extracts 478 face landmarks
+└── slider_basis/       Extracts EA slider data and samples it at the face landmarks
 ```
 
 ### `cli.py`
@@ -79,7 +73,7 @@ It currently reads EA sliders only; custom slider mods (Goal 3) are planned. `fa
 
 Likely also home to: redundancy detection between sliders (cosine similarity of their effects).
 
-## Step 3: apply it to Sims 3
+## Step 3 (planned): apply it to Sims 3
 
 ### `conversion_fit/`
 Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* in the photo already matches landmark *i* on the Sims head; only the coordinate frame differs. Goals 2, 5 and 6, in order:
@@ -109,7 +103,7 @@ Writes the result to the output paths it is given. It never writes into the game
 - **Preset package** (with `--package <file>`, `package.py`): a ready `.package` holding one `Head` preset (CBLN) with every slider, plus every other face part at 0 so the result doesn't depend on the face it is applied to. The user copies it into `Mods\Packages`, and it appears at the end of CAS's Head & Ears row. The preset is named `f2s_<photo name>`, and the name sets its in-game ID, so a later run on the same photo replaces the earlier preset. Packages saved from CAS Studio are named instead after a required name the user types (`f2s_<name>`, up to 30 characters) and carry a thumbnail showing that name on a chosen color, at the three sizes CAS reads, since the game shows no preset names.
 - **Face Preset Editor XML** (with `--fpe-xml <file>`, `fpe_xml.py`): the same preset for [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, to check or tweak before converting it. Both formats are in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
 
-## Checking the result
+## Checking the result (planned)
 
 ### `eval/`
 Tools to judge whether the output is any good:
