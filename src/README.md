@@ -16,6 +16,7 @@ The sections below follow that order.
 
 ```
 src/face2sliders/
+├── __init__.py         Package version
 ├── cli.py              Command-line entry point (`uv run face2sliders ...`)
 ├── config.py           Resolves game/Mods paths and user settings
 │
