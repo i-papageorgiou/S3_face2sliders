@@ -29,6 +29,10 @@ data/*
 photos/
 eval_outputs/
 
+# Others
+docs/*
+
+
 # Model weights
 *.pth
 *.pt
@@ -38,3 +42,4 @@ eval_outputs/
 /docs/reference_repos
 CLAUDE.md
 /docs/web_cas_head_editor_feasibility.md
+/docs/slides
