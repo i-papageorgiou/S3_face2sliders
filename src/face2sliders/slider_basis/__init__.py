@@ -1,21 +1,23 @@
 """Sims 3 facial data, expressed at the photo's face landmarks.
 
-Reads the base head mesh and every EA facial slider out of the game's ``.package`` files, then
-samples them at the 478 MediaPipe landmark positions. The result is a slider basis:
+Read the base head mesh and EA facial sliders from the game's
+``.package`` files and sample them at the MediaPipe landmarks. The
+result is a slider basis:
 
     sims_landmarks(weights) = base + Σ weight_i × deltas_i
 
-which the fitting step solves against the landmarks from ``face_digestion.main.digest``.
+The planned fitting step compares this basis with the landmarks from
+``face_digestion.main.digest``.
 
 Modules, in pipeline order:
 - ``dbpf``: package index, RefPack decompression, name map
-- ``formats``: FBLN, FACE, BGEO, BOND, GEOM, skin controller and RIG parsers
-- ``sliders``: base head + each slider direction as per-vertex displacement
-- ``landmark_basis``: MediaPipe canonical face → Sims head, slider basis, saving, OBJ export
+- ``formats``: parsers for Sims 3 slider, mesh, and rig resources
+- ``sliders``: base head and vertex movement for each slider direction
+- ``landmark_basis``: landmark mapping, basis files, and OBJ export
 
-Only vanilla EA sliders are read. Custom slider mods are not supported yet: they would add
-their packages after ``find_packages`` and need their own FBLN records found.
-Format findings are recorded in notes/goal1_extraction.md.
+Custom slider support would require loading mod packages after
+``find_packages`` and locating their FBLN records. See
+``notes/goal1_extraction.md`` for format findings.
 """
 
 from face2sliders.slider_basis.dbpf import PackageSet, ResourceKey

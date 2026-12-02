@@ -1,13 +1,15 @@
-"""Placing the 478 MediaPipe face landmarks on the Sims head, and the slider basis built there.
+"""Build a Sims head slider basis at MediaPipe landmarks.
 
-MediaPipe's canonical face (468 points, centimetres, Y up, face towards +Z) ships inside the
-landmarker model. It is lined up with the Sims head by a scaled rigid fit (iterative closest
-point), then every point is snapped onto the nearest head triangle. Points 468–477 are the
-irises, which the canonical face lacks; they are marked invalid.
+The landmarker model contains MediaPipe's canonical face with 468
+points in centimetres. Y points up and the face looks toward +Z. A
+scaled rigid fit (iterative closest point) lines up the faces before
+each point is snapped onto a triangle on the Sims head. The reference
+face lacks iris landmarks, so landmark indices 468–477 are invalid.
 
-The fit only scales, rotates and moves the canonical face, so where Sim and human proportions
-differ (eye size, for example) points may land slightly off their feature. Check the exported
-OBJ before relying on single landmarks.
+Alignment scales, rotates and moves the whole reference face. Features
+can miss their intended positions where Sim and human proportions
+differ, such as around the eyes. Use the exported OBJ to check
+individual landmarks.
 """
 
 from __future__ import annotations
@@ -33,21 +35,23 @@ GEOMETRY_FILE = "geometry_pipeline_metadata_landmarks.binarypb"
 
 @dataclass
 class LandmarkMap:
-    """Where each MediaPipe landmark sits on the Sims head (barycentric on a triangle)."""
+    """Map landmarks to Sims mesh triangles and corner weights."""
 
     triangles: np.ndarray  # (478,) index into HeadMesh.faces
-    barycentric: np.ndarray  # (478, 3) weights over that triangle's vertices
+    barycentric: np.ndarray  # (478, 3) weights for triangle vertices
     valid: np.ndarray  # (478,) False = no reliable match
-    distance: np.ndarray  # (478,) metres from the aligned canonical point to the head
+    # (478,) distances in metres from aligned landmarks to the head.
+    distance: np.ndarray
 
 
 @dataclass
 class SliderBasis:
-    """Base head and slider effects at the landmarks. What the fit step consumes."""
+    """Store the base head and slider effects for the fitting step."""
 
     age_gender: str
     base: np.ndarray  # (478, 3) base head at the landmarks, metres
-    deltas: np.ndarray  # (S, 478, 3) displacement per slider direction at weight 1
+    # (S, 478, 3) displacement per slider direction at weight 1.
+    deltas: np.ndarray
     valid: np.ndarray  # (478,)
     names: list[str]  # FACE part name per row
     sliders: list[str]  # FBLN slider name per row
@@ -70,7 +74,7 @@ def _varint(data: bytes, pos: int) -> tuple[int, int]:
 
 
 def _fields(data: bytes):
-    """Minimal protobuf walk: yields (field number, wire type, value)."""
+    """Yield each protobuf field's number, wire type and value."""
     pos = 0
     while pos < len(data):
         tag, pos = _varint(data, pos)
@@ -90,7 +94,10 @@ def _fields(data: bytes):
 
 
 def canonical_face(task_path: Path) -> tuple[np.ndarray, np.ndarray]:
-    """MediaPipe's canonical face mesh: vertices (468, 3) in centimetres and triangles."""
+    """Return MediaPipe's canonical face vertices and triangles.
+
+    The vertices have shape (468, 3) and are measured in centimetres.
+    """
     with zipfile.ZipFile(task_path) as z:
         data = z.read(GEOMETRY_FILE)
     mesh = next(v for n, _, v in _fields(data) if n == 1)
@@ -112,8 +119,14 @@ def canonical_face(task_path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 # Aligning it to the Sims head
-def _similarity(src: np.ndarray, dst: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
-    """Least-squares scale, rotation and translation taking src onto dst (Umeyama)."""
+def _similarity(
+    src: np.ndarray,
+    dst: np.ndarray,
+) -> tuple[float, np.ndarray, np.ndarray]:
+    """Fit a least-squares similarity transform from src to dst.
+
+    Use Umeyama's method to find the scale, rotation and translation.
+    """
     mu_s, mu_d = src.mean(0), dst.mean(0)
     s, d = src - mu_s, dst - mu_d
     u, sigma, vt = np.linalg.svd(d.T @ s / len(src))
@@ -124,9 +137,12 @@ def _similarity(src: np.ndarray, dst: np.ndarray) -> tuple[float, np.ndarray, np
 
 
 def closest_on_triangles(
-    points: np.ndarray, vertices: np.ndarray, faces: np.ndarray, candidates: int = 24
+    points: np.ndarray,
+    vertices: np.ndarray,
+    faces: np.ndarray,
+    candidates: int = 24,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """For each point: nearest triangle, barycentric weights there, and distance."""
+    """Return each point's triangle, corner weights and distance."""
     centroids = vertices[faces].mean(1)
     _, near = cKDTree(centroids).query(points, k=min(candidates, len(faces)))
     best_tri = np.zeros(len(points), int)
@@ -141,8 +157,16 @@ def closest_on_triangles(
     return best_tri, best_bary, best_dist
 
 
-def _closest_barycentric(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
-    """Barycentric weights of the point on triangle abc closest to p (Ericson, RTCD 5.1.5)."""
+def _closest_barycentric(
+    p: np.ndarray,
+    a: np.ndarray,
+    b: np.ndarray,
+    c: np.ndarray,
+) -> np.ndarray:
+    """Find barycentric weights for the closest point on triangle abc.
+
+    Use the method in Ericson, Real-Time Collision Detection 5.1.5.
+    """
     ab, ac, ap = b - a, c - a, p - a
     d1, d2 = ab @ ap, ac @ ap
     if d1 <= 0 and d2 <= 0:
@@ -172,17 +196,25 @@ def _closest_barycentric(p: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndar
     return np.array([1 - v - w, v, w])
 
 
-def align_canonical(head: HeadMesh, canonical: np.ndarray, iterations: int = 40) -> np.ndarray:
-    """Canonical face points moved onto the Sims head (metres), by trimmed similarity ICP."""
-    # Both are Y up and face +Z. Start from centimetres → metres with the nose tips together.
+def align_canonical(
+    head: HeadMesh,
+    canonical: np.ndarray,
+    iterations: int = 40,
+) -> np.ndarray:
+    """Align reference points in metres by trimmed similarity ICP."""
+    # Both faces use Y up and face +Z. Align the nose tips first.
     nose = head.vertices[head.vertices[:, 2].argmax()]
     points = canonical * 0.01
     points = points + (nose - points[NOSE_TIP])
     tree = cKDTree(head.vertices)
     for _ in range(iterations):
         dist, nearest = tree.query(points)
-        keep = dist <= np.quantile(dist, 0.8)  # ignore the worst matches (e.g. eye holes)
-        scale, rotation, shift = _similarity(points[keep], head.vertices[nearest[keep]])
+        # Ignore the worst matches, such as points near eye holes.
+        keep = dist <= np.quantile(dist, 0.8)
+        scale, rotation, shift = _similarity(
+            points[keep],
+            head.vertices[nearest[keep]],
+        )
         points = scale * points @ rotation.T + shift
     return points
 
@@ -200,22 +232,33 @@ def landmark_map(head: HeadMesh, canonical: np.ndarray) -> LandmarkMap:
     )
 
 
-def sample_at_landmarks(values: np.ndarray, head: HeadMesh, lmap: LandmarkMap) -> np.ndarray:
-    """Interpolates per-vertex values (N, 3) to the landmarks (478, 3). Invalid rows are 0."""
+def sample_at_landmarks(
+    values: np.ndarray,
+    head: HeadMesh,
+    lmap: LandmarkMap,
+) -> np.ndarray:
+    """Interpolate per-vertex values onto the landmarks.
+
+    The shape changes from (N, 3) to (478, 3). Invalid rows are zero.
+    """
     corners = values[head.faces[lmap.triangles]]  # (478, 3 corners, 3)
     out = np.einsum("lc,lcd->ld", lmap.barycentric, corners)
     out[~lmap.valid] = 0.0
     return out
 
 
-def slider_basis(head: HeadMesh, sliders: list[SliderMorph], lmap: LandmarkMap) -> SliderBasis:
-    """Samples the base head and every slider's displacement at the landmarks."""
+def slider_basis(
+    head: HeadMesh,
+    sliders: list[SliderMorph],
+    lmap: LandmarkMap,
+) -> SliderBasis:
+    """Sample the base head and slider movements at the landmarks."""
     return SliderBasis(
         age_gender=head.age_gender,
         base=sample_at_landmarks(head.vertices, head, lmap),
-        deltas=np.array([sample_at_landmarks(s.deltas, head, lmap) for s in sliders]).reshape(
-            len(sliders), N_LANDMARKS, 3
-        ),
+        deltas=np.array(
+            [sample_at_landmarks(s.deltas, head, lmap) for s in sliders],
+        ).reshape(len(sliders), N_LANDMARKS, 3),
         valid=lmap.valid,
         names=[s.name for s in sliders],
         sliders=[s.slider for s in sliders],
@@ -228,7 +271,7 @@ def slider_basis(head: HeadMesh, sliders: list[SliderMorph], lmap: LandmarkMap) 
 
 # Saving, so this runs once per install, not per photo
 def save_basis(basis: SliderBasis, path: Path) -> Path:
-    """Writes the basis as NPZ (arrays + a JSON block with the per-slider metadata)."""
+    """Save the basis as NPZ with arrays and JSON slider metadata."""
     path.parent.mkdir(parents=True, exist_ok=True)
     meta = {
         "age_gender": basis.age_gender,
@@ -240,12 +283,17 @@ def save_basis(basis: SliderBasis, path: Path) -> Path:
         "keys": [[k.type, k.group, k.instance] for k in basis.keys],
     }
     np.savez_compressed(
-        path, base=basis.base, deltas=basis.deltas, valid=basis.valid, meta=json.dumps(meta)
+        path,
+        base=basis.base,
+        deltas=basis.deltas,
+        valid=basis.valid,
+        meta=json.dumps(meta),
     )
     return path
 
 
 def load_basis(path: Path) -> SliderBasis:
+    """Load a saved slider basis from an NPZ file."""
     with np.load(path) as f:
         meta = json.loads(str(f["meta"]))
         return SliderBasis(
@@ -263,17 +311,41 @@ def load_basis(path: Path) -> SliderBasis:
 
 
 def export_obj(
-    path: Path, head: HeadMesh, landmarks: np.ndarray, displacement: np.ndarray | None = None
+    path: Path,
+    head: HeadMesh,
+    landmarks: np.ndarray,
+    displacement: np.ndarray | None = None,
 ) -> Path:
-    """Head mesh plus a small marker at each landmark, for a visual check in Preview or Blender.
+    """Save the head mesh with landmark markers for visual inspection.
 
-    ``displacement`` (N, 3), if given, is added to the head first (e.g. one slider at weight 1).
+    The optional displacement (N, 3) is added to the head before
+    export, for example to show one slider at weight 1.
     """
-    vertices = head.vertices if displacement is None else head.vertices + displacement
+    vertices = head.vertices
+    if displacement is not None:
+        vertices = vertices + displacement
     r = 0.0012  # marker size, metres
-    octahedron = np.array([[r, 0, 0], [-r, 0, 0], [0, r, 0], [0, -r, 0], [0, 0, r], [0, 0, -r]])
+    octahedron = np.array(
+        [
+            [r, 0, 0],
+            [-r, 0, 0],
+            [0, r, 0],
+            [0, -r, 0],
+            [0, 0, r],
+            [0, 0, -r],
+        ],
+    )
     octa_faces = np.array(
-        [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]]
+        [
+            [0, 2, 4],
+            [2, 1, 4],
+            [1, 3, 4],
+            [3, 0, 4],
+            [2, 0, 5],
+            [1, 2, 5],
+            [3, 1, 5],
+            [0, 3, 5],
+        ],
     )
     lines = ["o sims_head"]
     lines += [f"v {x:.6f} {y:.6f} {z:.6f}" for x, y, z in vertices]
@@ -282,7 +354,10 @@ def export_obj(
     offset = len(vertices)
     for p in landmarks:
         lines += [f"v {x:.6f} {y:.6f} {z:.6f}" for x, y, z in p + octahedron]
-        lines += [f"f {a + offset + 1} {b + offset + 1} {c + offset + 1}" for a, b, c in octa_faces]
+        for a, b, c in octa_faces:
+            lines.append(
+                f"f {a + offset + 1} {b + offset + 1} {c + offset + 1}",
+            )
         offset += 6
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("\n".join(lines) + "\n")

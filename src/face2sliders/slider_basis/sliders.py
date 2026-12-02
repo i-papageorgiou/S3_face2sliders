@@ -1,12 +1,15 @@
-"""The base head and every EA facial slider, as per-vertex displacements on that head.
+"""Load the base head and per-vertex effects of EA facial sliders.
 
-Sliders come in two kinds, and each FACE half uses exactly one:
-- morph sliders move vertices directly (BGEO position deltas),
-- bone sliders move, scale or rotate face bones (BOND). The change passes down the skeleton
-  (scaling the nose bone carries the nose tip with it), and the head's skin weights carry
-  the posed bones onto the vertices.
+Each FACE half uses one kind of slider:
 
-Only the base game's EA packages are read. Custom slider mods are not supported yet.
+- Morph sliders move vertices directly (BGEO position deltas).
+- Bone sliders move, scale or rotate face bones (BOND). The change
+  propagates through the skeleton. For example, scaling the nose bone
+  carries the nose tip with it. Skin weights apply the posed bones to
+  the vertices.
+
+The loader reads the base game's EA packages. Custom slider support
+is planned.
 """
 
 from __future__ import annotations
@@ -39,14 +42,15 @@ from face2sliders.slider_basis.formats import (
     parse_vpxy_keys,
 )
 
-# EA packages, relative to the game install folder. DeltaBuild0 patches FullBuild0.
+# Paths are relative to the game install folder. DeltaBuild0 patches
+# FullBuild0.
 EA_PACKAGES = [
     "GameData/Shared/Packages/FullBuild0.package",
     "GameData/Shared/Packages/DeltaBuild0.package",
 ]
 
-# age_gender → (CAS age/gender flags, mesh prefix). Young adults and adults share the adult
-# meshes and bone poses; only the morph blocks differ.
+# Map age and gender to CAS flags and a mesh prefix. Young adults and
+# adults share meshes and bone poses. Their morph blocks differ.
 AGE_GENDER = {
     "young_adult_female": (0x12010, "af"),
     "adult_female": (0x12020, "af"),
@@ -54,14 +58,14 @@ AGE_GENDER = {
     "adult_male": (0x11020, "am"),
 }
 
-# Head mesh parts that sliders reshape (the ones with morph vertex ids). The other parts
-# (_1, _3) carry no vertex ids and are left out.
+# Keep the head parts with morph vertex IDs. Parts _1 and _3 lack them.
 HEAD_PARTS = ["Face_lod0", "Face_lod0_2"]
 
 # Skeleton shared by teens to elders.
 RIG_NAME = "auRig"
 
-MIN_EFFECT = 1e-4  # metres; slider halves that move no vertex this far are dropped
+# Drop slider halves that move every vertex by less than this distance.
+MIN_EFFECT = 1e-4  # metres
 
 
 @dataclass
@@ -81,7 +85,7 @@ class HeadMesh:
 
 @dataclass
 class SliderMorph:
-    """One slider direction (one FACE resource) as per-vertex displacement at weight 1."""
+    """Per-vertex displacement for one FACE resource at weight 1."""
 
     key: ResourceKey
     name: str  # FACE part name, e.g. "NoseScaleUp"
@@ -90,7 +94,7 @@ class SliderMorph:
     regions: int  # FACE region flags
     kind: str  # "morph" or "bones"
     deltas: np.ndarray  # (N, 3)
-    opposite: ResourceKey | None = None  # other direction of a two-way slider
+    opposite: ResourceKey | None = None  # other half of a two-way slider
 
 
 def find_packages(config: Config) -> list[Path]:
@@ -99,8 +103,9 @@ def find_packages(config: Config) -> list[Path]:
     missing = [p for p in paths if not p.is_file()]
     if missing:
         raise FileNotFoundError(
-            f"Sims 3 packages not found: {missing[0]}. Set game_install_dir in "
-            "config.local.toml (or F2S_GAME_DIR) to the folder that contains GameData."
+            f"Sims 3 packages not found: {missing[0]}. "
+            "Set game_install_dir in config.local.toml (or F2S_GAME_DIR) "
+            "to the folder that contains GameData."
         )
     return paths
 
@@ -115,7 +120,7 @@ def _age_gender(age_gender: str) -> tuple[int, str]:
 
 
 def load_head(pkgs: PackageSet, age_gender: str) -> HeadMesh:
-    """Merges the head mesh parts that sliders reshape, with their skinning."""
+    """Merge the head mesh parts and their skinning data."""
     _, prefix = _age_gender(age_gender)
     verts, faces, ids, indices, weights = [], [], [], [], []
     names: list[str] = []
@@ -155,11 +160,19 @@ def load_head(pkgs: PackageSet, age_gender: str) -> HeadMesh:
     )
 
 
-def _world_transforms(rig: Rig, deltas: dict[int, BoneDelta]) -> list[np.ndarray]:
-    """Bone-to-world transforms, with any bone deltas applied to the bones' local transforms."""
+def _world_transforms(
+    rig: Rig,
+    deltas: dict[int, BoneDelta],
+) -> list[np.ndarray]:
+    """Apply local bone deltas and return bone-to-world transforms."""
     world: list[np.ndarray] = []
-    for i, parent in enumerate(rig.parents):  # parents always come before their children
-        position, rotation, scale = rig.positions[i], rig.rotations[i], rig.scales[i]
+    # Parents precede their children.
+    for i, parent in enumerate(rig.parents):
+        position, rotation, scale = (
+            rig.positions[i],
+            rig.rotations[i],
+            rig.scales[i],
+        )
         delta = deltas.get(i)
         if delta is not None:
             position = position + np.array(delta.offset)
@@ -177,11 +190,12 @@ def _world_transforms(rig: Rig, deltas: dict[int, BoneDelta]) -> list[np.ndarray
 
 
 def bone_displacement(head: HeadMesh, deltas: list[BoneDelta]) -> np.ndarray:
-    """Per-vertex displacement from a set of bone deltas at weight 1 (linear blend skinning)."""
+    """Apply bone deltas at weight 1 with linear blend skinning."""
     rig = head.rig
     by_hash = {fnv32(n): i for i, n in enumerate(rig.names)}
     posed = _world_transforms(
-        rig, {by_hash[d.bone_hash]: d for d in deltas if d.bone_hash in by_hash}
+        rig,
+        {by_hash[d.bone_hash]: d for d in deltas if d.bone_hash in by_hash},
     )
     homogeneous = np.c_[head.vertices, np.ones(len(head.vertices))]
     out = np.zeros_like(head.vertices)
@@ -195,7 +209,7 @@ def bone_displacement(head: HeadMesh, deltas: list[BoneDelta]) -> np.ndarray:
 
 
 def load_sliders(pkgs: PackageSet, head: HeadMesh) -> list[SliderMorph]:
-    """Every EA facial slider direction, resolved to displacements on ``head``."""
+    """Load EA facial slider displacements for the given head."""
     flags, prefix = _age_gender(head.age_gender)
     id_to_rows: dict[int, list[int]] = {}
     for row, vid in enumerate(head.vertex_ids):
@@ -214,12 +228,17 @@ def load_sliders(pkgs: PackageSet, head: HeadMesh) -> list[SliderMorph]:
                     deltas[id_to_rows.get(vid, [])] = d
             pose = face.bone_poses.get(flags)
             if pose is not None and pose in pkgs:
-                bond = next(k for k in parse_vpxy_keys(pkgs.get(pose)) if k.type == BOND_TYPE)
+                pose_keys = parse_vpxy_keys(pkgs.get(pose))
+                bond = next(k for k in pose_keys if k.type == BOND_TYPE)
                 if bond in pkgs:
-                    deltas += bone_displacement(head, parse_bond(pkgs.get(bond)))
+                    deltas += bone_displacement(
+                        head,
+                        parse_bond(pkgs.get(bond)),
+                    )
                     kind = "bones"
             if np.abs(deltas).max() < MIN_EFFECT:
-                continue  # no effect on this head (body sliders, or no data for this age/gender)
+                # This slider has no meaningful effect on the head.
+                continue
             out.append(
                 SliderMorph(
                     key=face_key,
