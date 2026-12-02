@@ -29,9 +29,19 @@ data/*
 photos/
 eval_outputs/
 
+# Photos and face points of real people: keep out of git even outside data/
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+*.heic
+*.HEIC
+*.webp
+*.face.json
+
 # Others
 docs/*
-
+!docs/example_face.json
 
 # Model weights
 *.pth
@@ -39,6 +49,19 @@ docs/*
 *.onnx
 *.ckpt
 *.pkl
+# Downloaded models for steps 5–6 (identity score, other landmark detectors)
+*.safetensors
+*.bin
+*.tflite
+*.task
+!docs/face_landmarker.task
+
+# Third-party code cloned for Goal 4 (e.g. 3DDFA_V2)
+/third_party/
+
+# Claude Code local settings (already ignored on this Mac by the global git ignore)
+.claude/settings.local.json
+
 /docs/reference_repos
 CLAUDE.md
 /docs/web_cas_head_editor_feasibility.md
