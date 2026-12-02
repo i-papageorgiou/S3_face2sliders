@@ -60,6 +60,11 @@ class SliderBasis:
     regions: list[int]  # FACE region flags
     keys: list[ResourceKey]  # FACE resource key per row
 
+    @property
+    def flat(self) -> bool:
+        """No depth: a game basis measured from front screenshots (``eval.calibrate``)."""
+        return not (self.base[:, 2].any() or self.deltas[:, :, 2].any())
+
 
 # Reading the canonical face
 def _varint(data: bytes, pos: int) -> tuple[int, int]:
@@ -119,18 +124,13 @@ def canonical_face(task_path: Path) -> tuple[np.ndarray, np.ndarray]:
 
 
 # Aligning it to the Sims head
-def _similarity(
-    src: np.ndarray,
-    dst: np.ndarray,
-) -> tuple[float, np.ndarray, np.ndarray]:
-    """Fit a least-squares similarity transform from src to dst.
-
-    Use Umeyama's method to find the scale, rotation and translation.
-    """
+def similarity(src: np.ndarray, dst: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """Least-squares scale, rotation and translation taking src onto dst (Umeyama), in 2D or
+    3D (points as rows)."""
     mu_s, mu_d = src.mean(0), dst.mean(0)
     s, d = src - mu_s, dst - mu_d
     u, sigma, vt = np.linalg.svd(d.T @ s / len(src))
-    sign = np.diag([1, 1, np.sign(np.linalg.det(u @ vt))])
+    sign = np.diag([1.0] * (src.shape[1] - 1) + [np.sign(np.linalg.det(u @ vt))])
     rotation = u @ sign @ vt
     scale = np.trace(np.diag(sigma) @ sign) / (s**2).sum(1).mean()
     return scale, rotation, mu_d - scale * rotation @ mu_s
@@ -209,12 +209,8 @@ def align_canonical(
     tree = cKDTree(head.vertices)
     for _ in range(iterations):
         dist, nearest = tree.query(points)
-        # Ignore the worst matches, such as points near eye holes.
-        keep = dist <= np.quantile(dist, 0.8)
-        scale, rotation, shift = _similarity(
-            points[keep],
-            head.vertices[nearest[keep]],
-        )
+        keep = dist <= np.quantile(dist, 0.8)  # ignore the worst matches (e.g. eye holes)
+        scale, rotation, shift = similarity(points[keep], head.vertices[nearest[keep]])
         points = scale * points @ rotation.T + shift
     return points
 

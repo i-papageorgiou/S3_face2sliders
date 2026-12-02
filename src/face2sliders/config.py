@@ -31,7 +31,6 @@ class Config:
     data_dir: Path = Path("data")
     landmarker_model: Path = Path("docs/face_landmarker.task")
     mastercontroller_multiplier: float = 1.0
-    max_sliders: int = 25
 
 
 _PATH_FIELDS = {f.name for f in fields(Config) if f.type == "Path"}

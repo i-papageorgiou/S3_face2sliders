@@ -16,5 +16,3 @@ data_dir = "data"
 # NRaas MasterController slider-range multiplier you play with.
 mastercontroller_multiplier = 1.0
 
-# Maximum number of non-zero sliders to report.
-max_sliders = 25

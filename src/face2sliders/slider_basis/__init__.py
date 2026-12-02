@@ -30,6 +30,7 @@ from face2sliders.slider_basis.landmark_basis import (
     load_basis,
     sample_at_landmarks,
     save_basis,
+    similarity,
     slider_basis,
 )
 from face2sliders.slider_basis.sliders import (
@@ -58,5 +59,6 @@ __all__ = [
     "load_sliders",
     "sample_at_landmarks",
     "save_basis",
+    "similarity",
     "slider_basis",
 ]

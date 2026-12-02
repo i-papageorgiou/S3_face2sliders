@@ -29,8 +29,6 @@ data/*
 photos/
 eval_outputs/
 
-<<<<<<< Updated upstream
-=======
 # Photos and face points of real people: keep out of git even outside data/
 *.jpg
 *.jpeg
@@ -40,13 +38,11 @@ eval_outputs/
 *.HEIC
 *.webp
 *.face.json
-!docs/example_face.json
 
 # Others
 docs/*
+!docs/example_face.json
 
-
->>>>>>> Stashed changes
 # Model weights
 *.pth
 *.pt
@@ -69,3 +65,4 @@ docs/*
 /docs/reference_repos
 CLAUDE.md
 /docs/web_cas_head_editor_feasibility.md
+/docs/slides
