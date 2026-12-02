@@ -11,7 +11,6 @@ from mediapipe.tasks.python import vision
 FaceLandmarker = vision.FaceLandmarker
 FaceLandmarkerResult = vision.FaceLandmarkerResult
 
-
 def load_landmarker(model_path: Path) -> FaceLandmarker:
     """Creates a landmarker for still images. Close it (or use it in a ``with``) when done."""
     if not model_path.is_file():

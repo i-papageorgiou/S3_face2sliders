@@ -117,6 +117,92 @@ def test_server_round_trip(monkeypatch, tmp_path: Path) -> None:
         server.server_close()
 
 
+def test_server_saves_preset_thumbnail(tmp_path: Path) -> None:
+    import base64
+
+    from face2sliders.export.package import THUMB_TYPES, preset_key
+    from face2sliders.face_digestion.server import make_server
+    from face2sliders.slider_basis.dbpf import read_package_index
+
+    server = make_server(landmarker=None, port=0, html_dir=tmp_path)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/api/preset"
+
+    def post(thumbnail: str):
+        body = {
+            "name": "f2s_me",
+            "region": "Head",
+            "blends": [{"amount": 0.5, "instance": "7"}],
+            "thumbnail": thumbnail,
+        }
+        return urllib.request.urlopen(urllib.request.Request(url, data=json.dumps(body).encode()))
+
+    try:
+        with post(base64.b64encode(png_bytes(256, 256)).decode()) as res:
+            (tmp_path / "out.package").write_bytes(res.read())
+        for bad in ("not base64!", base64.b64encode(png_bytes(64, 64)).decode()):
+            with pytest.raises(urllib.error.HTTPError) as err:
+                post(bad)
+            assert err.value.code == 400
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    index = read_package_index(tmp_path / "out.package")
+    assert len(index) == 1 + 3 * 12
+    thumbs = [k for k in index if k.type in THUMB_TYPES.values()]
+    assert {k.instance for k in thumbs} == {preset_key("f2s_me").instance}
+
+
+def test_server_saves_preset_package(tmp_path: Path) -> None:
+    from face2sliders.export.package import CBLN_TYPE, NOSE, cbln_bytes, preset_key
+    from face2sliders.face_digestion.server import make_server
+    from face2sliders.slider_basis.dbpf import ResourceKey, read_package_index, read_resource
+
+    server = make_server(landmarker=None, port=0, html_dir=tmp_path)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/api/preset"
+
+    def post(body: dict):
+        req = urllib.request.Request(url, data=json.dumps(body).encode())
+        return urllib.request.urlopen(req)
+
+    blends = [
+        {"amount": 0.5, "instance": "18224125503436700341"},
+        {"amount": 0.25, "instance": "7"},
+    ]
+    try:
+        with post({"name": "f2s_me_nose", "region": "Nose", "blends": blends}) as res:
+            assert (
+                res.headers["Content-Disposition"] == 'attachment; filename="f2s_me_nose.package"'
+            )
+            (tmp_path / "out.package").write_bytes(res.read())
+        for bad in (
+            {"name": "../x", "region": "Nose", "blends": blends},
+            {"name": "ok", "region": "Ears", "blends": blends},
+            {"name": "ok", "region": "Nose", "blends": []},
+            {"name": "ok", "region": "Nose", "blends": [{"amount": 1, "instance": "-1"}]},
+            {"name": "ok", "region": "Nose", "blends": [{"amount": -0.25, "instance": "7"}]},
+        ):
+            with pytest.raises(urllib.error.HTTPError) as err:
+                post(bad)
+            assert err.value.code == 400
+    finally:
+        server.shutdown()
+        server.server_close()
+
+    index = read_package_index(tmp_path / "out.package")
+    key = preset_key("f2s_me_nose")
+    assert list(index) == [key] and key.type == CBLN_TYPE
+    face = 0x0358B08A
+    expected = cbln_bytes(
+        "f2s_me_nose",
+        NOSE,
+        [(0.5, ResourceKey(face, 0, 18224125503436700341)), (0.25, ResourceKey(face, 0, 7))],
+    )
+    assert read_resource(tmp_path / "out.package", index[key]) == expected
+
+
 def test_real_model_finds_no_face_in_blank_image() -> None:
     model = load_config(env={}).landmarker_model
     if not model.is_file():

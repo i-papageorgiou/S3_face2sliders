@@ -25,8 +25,8 @@ from face2sliders.slider_basis.formats import (
     parse_rig,
 )
 from face2sliders.slider_basis.landmark_basis import (
-    _similarity,
     closest_on_triangles,
+    similarity,
 )
 from face2sliders.slider_basis.sliders import HeadMesh, bone_displacement
 
@@ -224,7 +224,7 @@ def test_similarity_recovers_transform() -> None:
     src = rng.normal(size=(50, 3))
     rot = Rotation.from_euler("xyz", [10, -20, 5], degrees=True).as_matrix()
     dst = 0.01 * src @ rot.T + [1, 2, 3]
-    scale, rotation, shift = _similarity(src, dst)
+    scale, rotation, shift = similarity(src, dst)
     assert scale == pytest.approx(0.01)
     np.testing.assert_allclose(rotation, rot, atol=1e-9)
     np.testing.assert_allclose(shift, [1, 2, 3], atol=1e-9)
