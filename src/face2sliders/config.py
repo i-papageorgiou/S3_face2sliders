@@ -1,12 +1,14 @@
 """Project configuration.
 
-Values are resolved in this order (later wins):
+Later sources take precedence over earlier ones.
+
 1. Built-in defaults (Windows install locations).
-2. ``config.local.toml`` in the working directory (or the path given to ``load_config``).
+2. ``config.local.toml`` in the working directory, or a path passed to
+   ``load_config``.
 3. Environment variables ``F2S_GAME_DIR`` and ``F2S_MODS_DIR``.
 
-The game runs on Windows while development may happen elsewhere, so every
-path to game or mod files must come from here rather than being hard-coded.
+The game runs on Windows and development may happen elsewhere. Use this
+module to resolve paths to game and mod files.
 """
 
 from __future__ import annotations
@@ -26,8 +28,14 @@ ENV_OVERRIDES = {
 
 @dataclass(frozen=True)
 class Config:
-    game_install_dir: Path = Path("C:/Program Files (x86)/Electronic Arts/The Sims 3")
-    mods_dir: Path = Path.home() / "Documents/Electronic Arts/The Sims 3/Mods/Packages"
+    """Store local paths and slider settings."""
+
+    game_install_dir: Path = Path(
+        "C:/Program Files (x86)/Electronic Arts/The Sims 3",
+    )
+    mods_dir: Path = Path.home().joinpath(
+        "Documents/Electronic Arts/The Sims 3/Mods/Packages",
+    )
     data_dir: Path = Path("data")
     landmarker_model: Path = Path("docs/face_landmarker.task")
     mastercontroller_multiplier: float = 1.0
@@ -44,7 +52,11 @@ def _coerce(values: dict[str, object]) -> dict[str, object]:
     return {k: Path(v) if k in _PATH_FIELDS else v for k, v in values.items()}
 
 
-def load_config(path: Path | None = None, env: dict[str, str] | None = None) -> Config:
+def load_config(
+    path: Path | None = None,
+    env: dict[str, str] | None = None,
+) -> Config:
+    """Resolve settings from defaults, a file, and the environment."""
     path = DEFAULT_CONFIG_PATH if path is None else path
     env = os.environ if env is None else env
 
@@ -53,7 +65,8 @@ def load_config(path: Path | None = None, env: dict[str, str] | None = None) -> 
         with path.open("rb") as f:
             config = replace(config, **_coerce(tomllib.load(f)))
 
-    overrides = {field: env[var] for var, field in ENV_OVERRIDES.items() if env.get(var)}
+    env_fields = ENV_OVERRIDES.items()
+    overrides = {field: env[var] for var, field in env_fields if env.get(var)}
     if overrides:
         config = replace(config, **_coerce(overrides))
     return config
