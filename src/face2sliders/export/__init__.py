@@ -1,4 +1,5 @@
-"""Goal 8: write the JSON result and the face preset (.package or Face Preset Editor XML).
+"""Export the JSON result and face preset for Goal 8.
 
-Writes only to the output paths it is given, never into the game or Mods folders.
+Write the preset as a .package file or as Face Preset Editor XML.
+Exports write only to the supplied paths. The user installs the preset.
 """

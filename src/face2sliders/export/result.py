@@ -1,4 +1,4 @@
-"""The JSON result file: the handoff's "Output file" schema (format_version 1)."""
+"""Write version 1 of the handoff's JSON result format."""
 
 from __future__ import annotations
 
@@ -7,7 +7,11 @@ from pathlib import Path
 
 from face2sliders.conversion_fit.align import CAMERA_TERMS
 from face2sliders.conversion_fit.fit import FitResult
-from face2sliders.conversion_fit.mapping import FIXED_SLIDERS, panel, to_mastercontroller
+from face2sliders.conversion_fit.mapping import (
+    FIXED_SLIDERS,
+    panel,
+    to_mastercontroller,
+)
 from face2sliders.slider_basis.landmark_basis import SliderBasis
 
 FORMAT_VERSION = 1
@@ -21,11 +25,17 @@ def result_dict(
     strategy: str,
     settings: dict | None = None,
 ) -> dict:
-    """Non-zero sliders, largest effect first, then the fixed ones (``FIXED_SLIDERS``, not
-    fitted). Halves that round to 0 in CAS are left out."""
+    """Report nonzero fitted sliders by effect, then fixed sliders.
+
+    Skip slider halves that round to zero in CAS.
+    """
     sliders = []
     fixed = [s in FIXED_SLIDERS for s in basis.sliders]
-    for i in sorted(range(len(basis.sliders)), key=lambda i: (fixed[i], -result.impact[i])):
+    ordered = sorted(
+        range(len(basis.sliders)),
+        key=lambda i: (fixed[i], -result.impact[i]),
+    )
+    for i in ordered:
         value = to_mastercontroller(result.weights[i], basis.directions[i])
         if value == 0:
             continue
@@ -33,7 +43,7 @@ def result_dict(
         sliders.append(
             {
                 "rank": len(sliders) + 1,
-                "name": basis.sliders[i],  # FBLN name; CAS display names are not known yet
+                "name": basis.sliders[i],  # FBLN name used for display
                 "source": "EA",
                 "panel": panel(basis.regions[i]),
                 "masterController": value,
@@ -63,13 +73,13 @@ def result_dict(
         "age_gender": basis.age_gender,
         "masterController_multiplier": multiplier,
         "sliders": sliders,
-        # Draft addition: how well the fit matched the photo, as RMS landmark error.
+        # Draft addition for fit quality measured by RMS error.
         "fit": {
             "strategy": strategy,
-            # "game": slider effects measured in game (`face2sliders calibrate`), 2D
+            # The game basis uses 2D effects from calibration.
             "basis": "game" if basis.flat else "mesh",
             **(settings or {}),
-            # Halves left out: their effect is within the measurement noise (`min_effect_mm`).
+            # Halves excluded because of measurement noise.
             "below_noise": [
                 f"{basis.sliders[i]} {'+' if basis.directions[i] > 0 else '-'}"
                 for i in result.below_noise
@@ -77,15 +87,15 @@ def result_dict(
             "rms_start_mm": mm(result.rms_start),
             "rms_fit_mm": mm(result.rms_fit),
             "rms_holdout_mm": mm(result.rms_holdout),
-            # Head turn, camera distance and 2D line-up relative to the Sim head's camera
-            # (``conversion_fit.align.CAMERA_TERMS``); only with the camera terms.
+            # Include head turn, camera distance and 2D alignment
+            # when the fit used conversion_fit.align.CAMERA_TERMS.
             **camera,
         },
     }
 
 
 def write_result(result: dict, path: Path | None = None) -> None:
-    """Prints the JSON, or writes it to ``path``."""
+    """Print the JSON or write it to ``path``."""
     text = json.dumps(result, indent=2, ensure_ascii=False)
     if path is None:
         print(text)

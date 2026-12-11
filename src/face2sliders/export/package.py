@@ -1,9 +1,11 @@
-"""A ready face preset: a Sims 3 ``.package`` holding one CBLN (compound blend) resource.
+"""Build a Sims 3 face preset package with one compound blend (CBLN).
 
-The user copies the file into ``Mods\\Packages``; nothing here writes into the game or Mods
-folders. The CBLN layout matches EA's presets in FullBuild0 and Face Preset Editor's output
-byte for byte (docs/sims3_slider_formats.md, section 5). The resource ID is FNV64 of the
-preset name, as Face Preset Editor's s3pe file names use, so every preset needs its own name.
+The user installs the output by copying it into ``Mods\\Packages``.
+The CBLN layout matches EA's FullBuild0 presets and Face Preset
+Editor's output byte for byte. See docs/sims3_slider_formats.md,
+section 5. Each preset needs a unique name because the FNV64 hash of
+that name gives the resource ID used in Face Preset Editor's s3pe
+file names.
 """
 
 from __future__ import annotations
@@ -21,29 +23,36 @@ from face2sliders.slider_basis.formats import fnv64
 CBLN_TYPE = 0x051DF2DD
 FACE_TYPE = 0x0358B08A
 CBLN_VERSION = 2
-FORMAT_FLAGS = 0x12010  # the same in every EA preset and in Face Preset Editor's output
+# All EA presets and Face Preset Editor output use these flags.
+FORMAT_FLAGS = 0x12010
 
-# Preset type = the CAS panel that lists it. HEAD is Face Preset Editor's value, confirmed in game
-# (EA's own head presets store 128); the game applies every slider whatever the panel.
+# The preset type selects the CAS panel where it appears. HEAD is the
+# in-game verified Face Preset Editor value. EA's head presets use 128.
+# The game applies every slider regardless of the panel.
 HEAD, EYES, NOSE, MOUTH = 640, 1, 2, 4
-# Face Preset Editor's XML Region text → preset type, as the CAS Studio page names its presets.
+# Map Face Preset Editor XML regions to CAS Studio preset types.
 REGION_TYPES = {"Head": HEAD, "Eyes": EYES, "Nose": NOSE, "Mouth": MOUTH}
 
-# Preset thumbnails: square RGBA PNGs keyed by the preset's ID, one per size and per human age and
-# gender (group = age and gender flags), as in EA's CasThumbnails.package. A Mods package's own
-# PNGs replace the thumbnail the game would render (docs/sims3_slider_formats.md, section 5).
+# Square thumbnails use the preset ID and an age and gender group,
+# with one RGBA PNG per size and human group. This follows EA's
+# CasThumbnails.package. The supplied thumbnails replace the rendered
+# face. See docs/sims3_slider_formats.md, section 5.
 THUMB_TYPES = {32: 0x626F60CC, 128: 0x626F60CD, 256: 0x626F60CE}
-THUMB_GROUPS = [
-    gender | age for gender in (0x11000, 0x12000) for age in (2, 4, 8, 0x10, 0x20, 0x40)
-]
+_AGE_FLAGS = (2, 4, 8, 0x10, 0x20, 0x40)
+_GENDER_FLAGS = (0x11000, 0x12000)
+THUMB_GROUPS = [gender | age for gender in _GENDER_FLAGS for age in _AGE_FLAGS]
 THUMB_SIZE = max(THUMB_TYPES)
 
 HEADER_SIZE = 96
 INDEX_VERSION = 3
 
 
-def cbln_bytes(name: str, preset_type: int, blends: list[tuple[float, ResourceKey]]) -> bytes:
-    """One CBLN resource: the preset name, its panel type and (amount, FACE key) per slider."""
+def cbln_bytes(
+    name: str,
+    preset_type: int,
+    blends: list[tuple[float, ResourceKey]],
+) -> bytes:
+    """Encode the name, panel type and slider blends in a CBLN."""
     out = bytearray(struct.pack("<ii", CBLN_VERSION, len(name)))
     out += name.encode("utf-16-le")
     out += struct.pack("<iiI", preset_type, FORMAT_FLAGS, len(blends))
@@ -55,7 +64,8 @@ def cbln_bytes(name: str, preset_type: int, blends: list[tuple[float, ResourceKe
 def package_bytes(resources: dict[ResourceKey, bytes]) -> bytes:
     """A DBPF 2.0 package with the resources stored uncompressed."""
     body = bytearray()
-    index = bytearray(struct.pack("<I", 0))  # flags 0: every index field stored per entry
+    # Zero flags store every index field per entry.
+    index = bytearray(struct.pack("<I", 0))
     for key, data in resources.items():
         offset = HEADER_SIZE + len(body)
         body += data
@@ -66,7 +76,7 @@ def package_bytes(resources: dict[ResourceKey, bytes]) -> bytes:
             key.instance >> 32,
             key.instance & 0xFFFFFFFF,
             offset,
-            len(data) | 0x80000000,  # the high bit is set in every package s3pe writes
+            len(data) | 0x80000000,  # s3pe sets the high bit
             len(data),
             0x0000,  # not compressed
             0x0001,
@@ -82,13 +92,14 @@ def package_bytes(resources: dict[ResourceKey, bytes]) -> bytes:
 
 
 def preset_key(name: str) -> ResourceKey:
+    """Return the preset resource key derived from its name."""
     return ResourceKey(CBLN_TYPE, 0, fnv64(name))
 
 
 def thumbnail_pngs(png: bytes) -> dict[int, bytes]:
-    """Every thumbnail size (px → RGBA PNG bytes) from one 256 px square PNG.
+    """Create RGBA PNG thumbnails from a 256 px square PNG.
 
-    Raises ``ValueError`` for anything else. Re-encoding keeps only the pixels.
+    Raise ``ValueError`` for invalid input. Re-encode the pixels.
     """
     try:
         with Image.open(io.BytesIO(png)) as im:
@@ -111,23 +122,29 @@ def preset_package_bytes(
     blends: list[tuple[float, ResourceKey]],
     thumbnails: dict[int, bytes] | None = None,
 ) -> bytes:
-    """A ready ``.package`` holding one preset and, optionally, its thumbnails.
+    """Build a package with one preset and its optional thumbnails.
 
-    ``thumbnails`` maps size → PNG bytes, as ``thumbnail_pngs`` returns them.
+    ``thumbnails`` maps sizes to PNG bytes from ``thumbnail_pngs``.
     """
     key = preset_key(name)
     resources = {key: cbln_bytes(name, preset_type, blends)}
     for group in THUMB_GROUPS:
         for size, png in (thumbnails or {}).items():
-            resources[ResourceKey(THUMB_TYPES[size], group, key.instance)] = png
+            thumbnail_key = ResourceKey(THUMB_TYPES[size], group, key.instance)
+            resources[thumbnail_key] = png
     return package_bytes(resources)
 
 
-def write_preset_package(result: dict, name: str, path: Path, reset: Parts) -> Path:
-    """One Head preset holding every slider of a ``result_dict``, as a ready ``.package``.
+def write_preset_package(
+    result: dict,
+    name: str,
+    path: Path,
+    reset: Parts,
+) -> Path:
+    """Write one Head preset package with every slider in the result.
 
-    ``reset`` (``fpe_xml.face_parts``) lists the face parts to set to 0 where the result doesn't
-    set them, so the preset doesn't depend on the face it is applied to.
+    ``reset`` lists parts from ``fpe_xml.face_parts`` to set near zero.
+    This produces the same face on every Sim.
     """
     blends = [(amount, key) for _, amount, key in preset_blends(result, reset)]
     path.parent.mkdir(parents=True, exist_ok=True)

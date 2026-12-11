@@ -1,8 +1,9 @@
-"""Face Preset Editor XML: one Head preset holding every slider in a result.
+"""Write Face Preset Editor XML with all sliders in one Head preset.
 
-Layout and reader rules are in docs/sims3_slider_formats.md, section 5. This is the alternative
-to ``package.py``: the user turns the file into a .compblend preset with Face Preset Editor
-(Tools → Batch Convert XMLs) and packs it with s3pe, or checks and tweaks it there first.
+Section 5 of docs/sims3_slider_formats.md documents the XML format.
+Use Tools → Batch Convert XMLs in Face Preset Editor to make a
+.compblend preset, then package it with s3pe. The editor also allows
+inspection and adjustment before packaging.
 """
 
 from __future__ import annotations
@@ -18,12 +19,13 @@ from face2sliders.slider_basis.formats import FACE_TYPE
 if TYPE_CHECKING:
     from face2sliders.slider_basis.landmark_basis import SliderBasis
 
-# The game applies every slider in a preset whatever its region, so one Head preset is enough.
+# One Head preset is enough because the game applies sliders in all
+# regions.
 REGION = "Head"
 
-# Face parts the slider basis leaves out that a Sim's face can still carry: EyesRound, one half of
-# Eye Shape, which moves nothing on the young adult head, and the parts only EA's presets set
-# (`hiddenInGame` in html/sims3.js, which lists the same instances).
+# A Sim can carry face parts outside the slider basis. EyesRound is
+# the Eye Shape half that leaves the young adult head unchanged. EA's
+# presets set the other parts marked `hiddenInGame` in html/sims3.js.
 EXTRA_PARTS = {
     "EyesRound": 0xD124EF9A1D0D9B4D,
     "EyesDown": 0x3733750858B3BEF3,
@@ -37,16 +39,15 @@ EXTRA_PARTS = {
 
 Parts = Iterable[tuple[str, ResourceKey]]
 
-# Amount that resets a face part. The game skips preset entries at exactly 0, so a part listed
-# at 0 keeps whatever value the Sim had (seen in game, 2026-11-17: presets only added to the
-# face). A tiny non-zero amount is applied, and it moves nothing visibly: 0.000001 of a full
-# slider, far under one MasterController step (1/256). Confirmed in game to reset the face
-# (data/tests/test3/reset_test, preset R6, 2026-11-17).
+# The game skips preset entries at exactly zero, preserving the Sim's
+# value. It applies 0.000001 of a full slider, far below the visible
+# MasterController step of 1/256. The in-game test on 2026-11-17
+# confirmed the reset in data/tests/test3/reset_test, preset R6.
 RESET_AMOUNT = 1e-6
 
 
 def face_parts(basis: SliderBasis) -> list[tuple[str, ResourceKey]]:
-    """(name, FACE key) of every face part a preset resets: the basis's, then ``EXTRA_PARTS``."""
+    """List FACE names and keys for the basis and extra parts."""
     parts = list(zip(basis.names, basis.keys, strict=True))
     known = set(basis.keys)
     for name, instance in EXTRA_PARTS.items():
@@ -57,22 +58,27 @@ def face_parts(basis: SliderBasis) -> list[tuple[str, ResourceKey]]:
 
 
 def reset_amount(amount: float) -> float:
-    """``amount``, with 0 replaced by ``RESET_AMOUNT`` so the game applies it."""
+    """Replace zero with the amount that resets the slider in-game."""
     return RESET_AMOUNT if amount == 0 else amount
 
 
-def preset_blends(result: dict, reset: Parts = ()) -> list[tuple[str, float, ResourceKey]]:
-    """(label, amount, FACE key) per slider of a ``result_dict``, in result order, then each
-    ``reset`` part the result doesn't set, at ``RESET_AMOUNT`` (in effect 0).
+def preset_blends(
+    result: dict,
+    reset: Parts = (),
+) -> list[tuple[str, float, ResourceKey]]:
+    """List (label, amount, FACE key) tuples in result order.
 
-    The amount is positive on the active half's FACE resource; the key says which half. The game
-    sets each part a preset lists and leaves the rest of the face as it was, so only a preset that
-    lists every part (``face_parts``) gives the same face whatever Sim it is applied to.
+    Append each unset part in ``reset`` at the effective zero amount.
+    The FACE key identifies the active slider half, whose amount is
+    positive. The game applies just the listed parts. Include every
+    part from ``face_parts`` to get the same face on every Sim.
     """
     blends = []
     for slider in result["sliders"]:
         key = slider["face_key"]
-        face = ResourceKey(*(int(key[tag], 16) for tag in ("type", "group", "instance")))
+        face = ResourceKey(
+            *(int(key[tag], 16) for tag in ("type", "group", "instance")),
+        )
         blends.append((slider["name"], abs(float(slider["weight"])), face))
     listed = {key for _, _, key in blends}
     for name, key in reset:
@@ -83,24 +89,33 @@ def preset_blends(result: dict, reset: Parts = ()) -> list[tuple[str, float, Res
 
 
 def preset_xml(result: dict, name: str, reset: Parts = ()) -> ET.ElementTree:
-    """The preset for a ``result_dict``. ``name`` is the preset's name in the editor; ``reset``
-    lists the face parts to set to 0 where the result doesn't set them."""
+    """Build the preset XML for the result and the given editor name.
+
+    Use ``reset`` to set otherwise unset face parts to effective zero.
+    """
     root = ET.Element("FacePreset")
-    # The reader takes the first Name as the preset name; any later Name is a slider label.
+    # The first Name identifies the preset. Later Names label sliders.
     ET.SubElement(root, "Name").text = name
     ET.SubElement(root, "Region").text = REGION
     for label, amount, key in preset_blends(result, reset):
         blend = ET.SubElement(root, "FaceBlend")
-        ET.SubElement(blend, "Name").text = label  # label only; the game uses the key
+        # The game identifies the slider by its key.
+        ET.SubElement(blend, "Name").text = label
         ET.SubElement(blend, "Amount").text = repr(amount)
         # The reader wants decimal integers, not hex.
         for tag in ("type", "group", "instance"):
-            ET.SubElement(blend, tag.capitalize()).text = str(getattr(key, tag))
+            value = str(getattr(key, tag))
+            ET.SubElement(blend, tag.capitalize()).text = value
     ET.indent(root, space="  ")
     return ET.ElementTree(root)
 
 
 def write_preset(result: dict, name: str, path: Path, reset: Parts) -> Path:
+    """Write Face Preset Editor XML and return the output path."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    preset_xml(result, name, reset).write(path, encoding="utf-8", xml_declaration=True)
+    preset_xml(result, name, reset).write(
+        path,
+        encoding="utf-8",
+        xml_declaration=True,
+    )
     return path
