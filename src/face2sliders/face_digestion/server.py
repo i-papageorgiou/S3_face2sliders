@@ -50,7 +50,7 @@ MAX_PRESET_BYTES: Final[int] = 1024 * 1024  # blends and a 256 px PNG
 MAX_BLENDS: Final[int] = 256
 # The preset name also serves as the download name.
 PRESET_NAME: Final = re.compile(r"[A-Za-z0-9_ -]{1,80}")
-# Fraction of landmarks excluded from the holdout fit (goal 6 notes).
+# Fraction of landmarks excluded from the holdout fit.
 CHECK_HOLDOUT: Final[float] = 0.3
 
 

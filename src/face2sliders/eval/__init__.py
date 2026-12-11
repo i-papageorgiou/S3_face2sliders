@@ -1,1 +1,1 @@
-"""Goal 7: preview rendering, round-trip tests, likeness evaluation."""
+"""Preview rendering, round-trip tests, and likeness evaluation."""

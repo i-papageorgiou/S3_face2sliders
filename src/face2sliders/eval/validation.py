@@ -1,11 +1,10 @@
 """Compare fit strengths by eye without revealing their order.
 
-See notes/goal6_fit.md for the validation findings. Test 5 found the
-landmark score and the eye disagreeing: on the young
-adult male, the half strength fit looked more like the person though the
-full fit scored closer. So each face is put in game in several versions
-(``VARIANTS``), shot, and ranked by eye without knowing which version is
-which:
+Test 5 found a difference between visual likeness and the landmark
+score. For the young adult male, the half-strength fit looked more
+like the person, while the full-strength fit scored closer. Validation
+captures each face in several versions (``VARIANTS``) and ranks the
+screenshots by eye with the versions hidden.
 
 1. ``write_validation``: per face, one preset per version, in a per-face
    random order under neutral letters (``andrew_A`` … ``andrew_D``), so
@@ -112,8 +111,8 @@ VARIANTS = {
     "half": {"strength": 0.5},
     "cap128": {"strength": 1.0, "cap": 0.5},
 }
-# Round 2 (notes/goal6_fit.md): round 1's winner against full-strength
-# fits with the camera terms, at two penalties each on the slider data
+# Round 2 compares round 1's winner with full-strength fits using the
+# camera terms, at two penalties each on the slider data
 # as measured ("raw") and cleaned ("data", see ``fit_version``). The
 # automatic checks disagree on the two, so the eye decides. "lineup" has
 # the camera terms' free 2D line-up only, with head turn and closeness
@@ -137,8 +136,8 @@ ROUND_2 = {
     "cleaned_l2_15": {**_CAMERA, **_CLEANED, "l2": 15.0},
     "cleaned_l2_30": {**_CAMERA, **_CLEANED, "l2": 30.0},
 }
-# Round 3 (notes/goal6_fit.md): round 2's winner with the photo's head
-# tipped nose-down by different amounts, to see whether, and how far,
+# Round 3 takes round 2's winner and tips the photo's head nose-down
+# by different amounts to see whether, and how far,
 # the eye wants the photo brought towards the game camera's view.
 # Nothing else differs, and every setting is given.
 ROUND_3 = {

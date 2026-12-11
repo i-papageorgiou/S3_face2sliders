@@ -1,7 +1,7 @@
 """Parsers for the Sims 3 resources behind a facial slider.
 
 Layouts follow docs/sims3_slider_formats.md, with corrections from the
-game files. See notes/goal1_extraction.md for the verification details.
+game files.
 """
 
 from __future__ import annotations

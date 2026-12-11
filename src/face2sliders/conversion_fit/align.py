@@ -1,4 +1,4 @@
-"""Putting the photo's landmarks into the Sims head's frame (Goal 5).
+"""Align the photo's landmarks to the Sims head's coordinate frame.
 
 The photo and the slider basis use the same 478 MediaPipe landmark
 numbers, so landmark i in the photo already matches landmark i on the

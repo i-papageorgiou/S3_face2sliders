@@ -76,31 +76,34 @@ Supplies the Sims side of the comparison. It reads the game's `.package` files a
 - `sliders.py`: the base head and every slider direction as per-vertex movement. Morph sliders move vertices directly. Bone sliders move face bones through the skeleton.
 - `landmark_basis.py`: places MediaPipe's landmarks on the Sims head and samples the sliders there.
 
-It currently reads EA sliders only; custom slider mods (Goal 3) are planned. `face2sliders convert` writes `data/basis/<age_gender>.npz` (git-ignored) plus an `.obj` for a visual check. It runs once per install, not per photo. Findings are in [notes/goal1_extraction.md](../notes/goal1_extraction.md).
+Extraction currently reads EA sliders. Custom slider mod support is planned. `face2sliders convert` writes `data/basis/<age_gender>.npz` (git-ignored) plus an `.obj` for a visual check. Run it once per installation.
 
 Likely also home to: redundancy detection between sliders (cosine similarity of their effects).
 
 ## Step 3: apply it to Sims 3
 
 ### `conversion_fit/`
-Joins Step 1 to Step 2. Both use MediaPipe's landmark numbers, so landmark *i* in the photo already matches landmark *i* on the Sims head; only the coordinate frame differs. Goals 2, 5 and 6, in order:
+This stage joins Steps 1 and 2. The photo and the Sims head use the same MediaPipe landmark numbers, so the corresponding points can be aligned in one coordinate frame.
+
 - `align.py`: photo landmarks → fit target on the Sims head, either the raw face shape (`--strategy raw`, the default) or the face's difference from MediaPipe's average face added to the Sims head (`--strategy offset`). With a game basis (no depth) the raw shape is lined up in 2D. It also gives how the target would move for the camera terms.
 - `fit.py`: bounded elastic-net fit, one weight per FACE half, one half per slider. Every slider takes part, with no cap, so the fit gets as close as the sliders allow; the penalty keeps a slider at 0 when it barely helps. Optional `--holdout` for the overfitting check. Depth counts for less (`--depth-weight`, 0.3; 0 with a game basis), the outline, eyes, brows, nose and lips weigh the same (`--balance`, on), and with a game basis halves whose measured effect is within the screenshot noise are left out (`--min-effect`, 0.3 mm). `fit` and CAS Studio use the game basis as measured (`data/basis/<age-gender>.game.raw.npz`, or `.game.npz` from an older build) when it exists, else the mesh basis; `--basis` picks another, such as the cleaned `.game.npz`, best with `--min-effect 0.2`: its noise is lower. `--camera` (off by default, game basis only) also solves for the photo's head turn, camera distance and 2D line-up, so they aren't read as face shape. Young adult fits are made at half strength (`--strength`, 0.5): male after test 5, female provisionally after blind rounds 1 and 2; other ages and genders at full strength. `--tilt N` (off by default, game basis only) first tips the photo's head N degrees nose-down, towards the game's view; it is for photos, never game screenshots. `--cap 128` keeps every slider within ±128 (after `--strength`), refitting the rest.
 - `mapping.py`: weight ↔ MasterController value (`round(256 × weight)`, signed by direction) and region flags → CAS panel.
 - `pipeline.py`: the three steps above for one face. `face2sliders fit` and the CAS Studio server both call it; the package's `__init__.py` holds their shared default settings.
 
-**Alignment (Goal 5).** Puts the photo's landmarks and the Sims head into the same coordinate frame:
+**Alignment** puts the photo's landmarks and the Sims head into the same coordinate frame.
+
 - **similarity alignment** (scale, rotation, translation),
 - possibly **dense correspondence** (non-rigid ICP), if sparse landmarks turn out not to be enough.
 
-**Fit (Goal 6).** Solves for the slider weights that best reproduce the aligned face, treating the head as `base + Σ weight_i × delta_i`:
+**Fitting** solves for the slider weights that best reproduce the aligned face, treating the head as `base + Σ weight_i × delta_i`.
+
 - bounded least squares (bounds = the user's legal slider range),
 - an elastic net penalty, so the result is sparse and stable,
 - each direction of a bidirectional slider as its own weight, never both active,
 - optionally, camera terms solved for beside the sliders,
 - stylization handling (fit raw geometry vs. fit the offset from an average human face).
 
-**MasterController values (Goal 2).** Converts the fitted weights into the number MasterController shows in CAS (about -256…256, scaled by the user's multiplier), and back. It handles the bidirectional case: two non-negative FACE weights ↔ one signed MasterController value. A slider with one FACE half is treated as one-way (0 and up). It also records any sliders that don't combine additively.
+**MasterController mapping** converts between fitted weights and the values MasterController shows in CAS (about -256…256, scaled by the user's multiplier). A bidirectional slider maps two non-negative FACE weights to one signed MasterController value. A slider with one FACE half uses values from zero upward. The mapping also records any sliders that don't combine additively.
 
 The result is the list the user sees: slider name, source, CAS panel and value, which they type into CAS by hand.
 
@@ -165,8 +168,8 @@ CHECKING THE RESULT (development only)
 ### Order of work
 Build in the same order as the pipeline:
 
-1. **face_digestion**. Get face landmarks out of a photo, starting with MediaPipe, and record the license of each candidate in the [reconstruction note](../notes/goal4_reconstruction.md). Done for MediaPipe.
-2. **slider_basis**, for EA sliders. Step 3 can't be tested without it. Done; see the [Goal 1 note](../notes/goal1_extraction.md).
+1. **face_digestion** extracts photo landmarks with MediaPipe. Record the license of each candidate when evaluating other models.
+2. **slider_basis** extracts the EA slider effects that the fitting step uses.
 3. **conversion_fit**: alignment once 1 and 2 give a face and a head to align; the MasterController mapping needs in-game experiments and can run alongside; the fit comes once both exist.
 4. **eval**. The round-trip test is the deciding feasibility check.
 5. **slider_basis for custom mods**, at any point after EA extraction works. It doesn't block the rest.

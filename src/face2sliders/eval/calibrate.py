@@ -147,11 +147,11 @@ FIT_MARKERS = 8
 # front, 0.90% for FaceHeight at +256; test 2's camera was 1.9% off.
 CAMERA_MOVED = 0.5
 
-# Test 4: the same photo fitted several ways (notes/goal6_fit.md), each
-# put in game next to the default face. Label → (basis: "mesh" or
-# "game", options for ``pipeline.fit_face``). Each fit takes its age and
-# gender's default strength (``conversion_fit.STRENGTH``: 0.5 for young
-# adult female and male).
+# Test 4 fits the same photo several ways and puts each version in the
+# game next to the default face. Each label maps to a basis ("mesh" or
+# "game") and options for ``pipeline.fit_face``. Each fit uses the
+# default strength for its age and gender (``conversion_fit.STRENGTH``).
+# The default is 0.5 for young adult female and male Sims.
 FIT_TEST = {
     "mesh": ("mesh", {}),  # 3D model, depth 0.3, region balance
     "game": ("game", {}),  # measured in game, noise cut (the default)

@@ -1,4 +1,4 @@
-"""Solving for slider weights (Goal 6).
+"""Solve for slider weights.
 
 The Sims head at the landmarks is modelled as
 ``base + Σ weight_i × deltas_i``, with one weight per FACE half. The

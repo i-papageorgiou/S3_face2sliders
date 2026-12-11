@@ -1,4 +1,4 @@
-"""Map FACE weights to MasterController values and CAS panels (Goal 2).
+"""Map FACE weights to MasterController values and CAS panels.
 
 From the NRaas source (docs/sims3_slider_formats.md, section 7): display
 = round(256 × weight), whatever the Slider Multiple setting, which only

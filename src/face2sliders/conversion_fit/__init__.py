@@ -1,4 +1,4 @@
-"""Turn photo landmarks into MasterController values (goals 2, 5, 6).
+"""Turn photo landmarks into MasterController values.
 
 Connects ``face_digestion`` (photo → 478 landmarks) to ``slider_basis``
 (Sims head and slider effects at the same 478 landmarks).
@@ -35,8 +35,8 @@ DEPTH_WEIGHT = 0.3  # mesh basis; a game basis has no depth, so 0
 BALANCE = True  # equal weight for the outline, eyes, brows, nose and lips
 # A game basis's halves that move less than this (mm, RMS at full
 # strength) are left out: one screenshot's noise. Halves with no effect
-# in a front view still measured 0.08–0.35 mm in test 3
-# (notes/goal7_evaluation.md). A mesh basis has no noise, so 0 there.
+# in a front view still measured 0.08–0.35 mm in test 3. The mesh basis
+# uses a cutoff of 0.
 NOISE_MM = 0.3
 # The same cut for the cleaned game data (``calibrate build``).
 # Averaging and smoothing lower the noise: the halves that move nothing
@@ -47,7 +47,7 @@ NOISE_MM = 0.3
 # blind round's version).
 NOISE_MM_CLEANED = 0.2
 # Every fitted weight is multiplied by this, per age and gender (fixed
-# sliders aside). Test 5 (notes/goal6_fit.md): on the young adult male,
+# sliders aside). In test 5 on the young adult male,
 # the fit at half strength looked more like the person in game than the
 # full fit did, though the landmarks put the full fit closer (1.67%
 # against 2.15%). The full fit pushed 10 of 22 sliders to the end of
@@ -60,17 +60,15 @@ STRENGTH = {"young_adult_female": 0.5, "young_adult_male": 0.5}
 # Degrees the photo's head is tipped nose-down before it is lined up on
 # a game basis (``align.tilt_points``, `fit --tilt`). The game's default
 # view shows the nose lower than a level head, by an amount not yet
-# settled (notes/goal6_fit.md, head angle). 0: blind round 3 was
-# inconclusive, and the user kept 0.
+# settled. Blind round 3 was inconclusive, so the default stays at 0.
 TILT_DEG = 0.0
-# Off by default (`fit --camera`): no camera version won blind round 2
-# (notes/goal6_fit.md).
+# Camera fitting (`fit --camera`) defaults to off. No camera version
+# won blind round 2.
 CAMERA = False
 # How strongly each camera term (``align.CAMERA_TERMS``) is held at 0,
 # mm² per unit². These are small beside the data; the 2D line-up is left
-# free. At 0.1, a 3° head turn changes the fitted sliders about a tenth
-# as much as without the camera terms; at 10, more than half as much
-# (notes/goal6_fit.md).
+# free. For a 3° head turn, the fitted sliders change about a tenth as
+# much at 0.1 and more than half as much at 10 as without camera terms.
 CAMERA_PENALTY = {
     "up_deg": 0.1,
     "right_deg": 0.1,

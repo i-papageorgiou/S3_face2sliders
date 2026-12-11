@@ -83,7 +83,7 @@ def fit_basis_path(config: Config, age_gender: str) -> Path:
 
     Use the game basis as measured if available and the mesh basis
     otherwise. In test 4, the game basis cut the error to the photo by
-    72%, while the mesh basis increased it (notes/goal6_fit.md).
+    72%, while the mesh basis increased it.
     The cleaned game basis stays opt-in given the blind round 2 results.
     """
     for path in (

@@ -16,8 +16,7 @@ Modules, in pipeline order:
 - ``landmark_basis``: landmark mapping, basis files, and OBJ export
 
 Custom slider support would require loading mod packages after
-``find_packages`` and locating their FBLN records. See
-``notes/goal1_extraction.md`` for format findings.
+``find_packages`` and locating their FBLN records.
 """
 
 from face2sliders.slider_basis.dbpf import PackageSet, ResourceKey
