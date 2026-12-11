@@ -1,24 +1,28 @@
 """Serve CAS Studio and analyze photos over a loopback HTTP connection.
 
-``GET /api/health`` reports server availability. Other GET requests serve files from the
-configured HTML directory (``html/`` by default).
+``GET /api/health`` reports server availability. Other GET requests
+serve files from the configured HTML directory (``html/`` by default).
 
-``POST /api/analyze?age_gender=…&name=…`` accepts up to 20 MiB of raw image bytes and returns
-the photo's ``FaceDigest`` as JSON, including any validation problems. For a usable photo it
-adds ``result``: the same JSON result that ``face2sliders fit <photo> --age-gender …`` writes,
-or ``result_error`` when there is no slider basis for that age and gender. Like the command, it
-fits with the slider effects measured in game (``calibrate build``) when they exist, else the 3D
-head model's. With a result comes ``holdout_mm``, the overfitting check the page shows: the
-error on the ``CHECK_HOLDOUT`` share of landmarks hidden from a second fit, whose sliders are
-not used. It listens on 127.0.0.1 only, so photos never leave the machine.
+``POST /api/analyze?age_gender=…&name=…`` accepts up to 20 MiB of raw
+image bytes and returns a ``FaceDigest`` with any validation problems
+as JSON. For usable photos it adds the same ``result`` as
+``face2sliders fit <photo> --age-gender …`` or a ``result_error`` if
+the slider basis is missing. The fit uses slider effects measured by
+``calibrate build`` when available, or the 3D head model otherwise.
+The page displays ``holdout_mm`` to check for overfitting. This is the
+error on the ``CHECK_HOLDOUT`` share of landmarks left out of a second
+fit. The response uses the sliders from the primary fit. The server
+listens on 127.0.0.1 and processes photos on the local machine.
 
-``POST /api/preset`` (JSON body ``{"name", "region", "blends": [{"amount", "instance"}],
-"thumbnail"}``) answers with a ready face preset ``.package`` for the user to copy into
-``Mods\\Packages``, built by ``export.package`` like ``face2sliders fit --package``. ``instance``
-is a decimal string, since JavaScript numbers can't hold 64-bit IDs. ``amount`` is 0 or more: a
-slider's negative side is its own FACE part. ``thumbnail`` is optional:
-a base64 256 px square PNG, which the package carries at every size the game reads, so CAS shows
-it in place of a rendered face.
+``POST /api/preset`` expects ``name``, ``region``, ``blends`` and an
+optional ``thumbnail`` as JSON. It returns a face preset package ready
+to copy into ``Mods\\Packages``, built by the same exporter as
+``face2sliders fit --package``. Each blend has a non-negative ``amount``
+and an ``instance`` encoded as a decimal string to preserve its full
+64-bit ID in JavaScript. The negative half of a slider has its own
+FACE part. Supply an optional base64-encoded 256 px square PNG to
+replace the rendered face in CAS, using the thumbnail sizes the
+game reads.
 """
 
 from __future__ import annotations
@@ -42,14 +46,16 @@ from face2sliders.face_digestion.main import digest
 
 HTML_DIR: Final[Path] = Path(__file__).resolve().parents[3] / "html"
 MAX_UPLOAD_BYTES: Final[int] = 20 * 1024 * 1024
-MAX_PRESET_BYTES: Final[int] = 1024 * 1024  # the blends plus a 256 px thumbnail PNG
+MAX_PRESET_BYTES: Final[int] = 1024 * 1024  # blends and a 256 px PNG
 MAX_BLENDS: Final[int] = 256
-PRESET_NAME: Final = re.compile(r"[A-Za-z0-9_ -]{1,80}")  # also the download's file name
-CHECK_HOLDOUT: Final[float] = 0.3  # share of landmarks hidden for ``holdout_mm`` (see goal 6 notes)
+# The preset name also serves as the download name.
+PRESET_NAME: Final = re.compile(r"[A-Za-z0-9_ -]{1,80}")
+# Fraction of landmarks excluded from the holdout fit (goal 6 notes).
+CHECK_HOLDOUT: Final[float] = 0.3
 
 
 class StudioHandler(SimpleHTTPRequestHandler):
-    """Handle requests using the landmarker, lock and settings shared by one server."""
+    """Handle requests using the shared landmarker and settings."""
 
     landmarker: ClassVar[FaceLandmarker]
     lock: ClassVar[LockType]
@@ -86,26 +92,41 @@ class StudioHandler(SimpleHTTPRequestHandler):
         with self.lock:
             face = digest(data, self.landmarker).to_dict()
         if face["ok"]:
-            face.update(self._fit(face, query.get("name") or "photo", age_gender))
+            face.update(
+                self._fit(face, query.get("name") or "photo", age_gender),
+            )
         self._json(200, face)
 
     def _fit(self, face: dict, photo: str, age_gender: str) -> dict:
-        from face2sliders.conversion_fit.pipeline import fit_basis_path, fit_face
+        from face2sliders.conversion_fit.pipeline import (
+            fit_basis_path,
+            fit_face,
+        )
         from face2sliders.slider_basis import load_basis
 
         if age_gender not in self.bases:
-            path = fit_basis_path(self.config, age_gender)  # measured in game, if built
+            # Prefer a basis measured in game when available.
+            path = fit_basis_path(self.config, age_gender)
             if not path.is_file():
                 label = age_gender.replace("_", " ")
                 return {
                     "result": None,
-                    "result_error": f"No slider data for {label} Sims yet. Build it with "
-                    f"“uv run face2sliders convert --age-gender {age_gender}”.",
+                    "result_error": (
+                        f"No slider data for {label} Sims yet. "
+                        "Build it with “uv run face2sliders convert "
+                        f"--age-gender {age_gender}”."
+                    ),
                 }
             self.bases[age_gender] = load_basis(path)
         basis = self.bases[age_gender]
         result, _ = fit_face(face, photo, basis, self.config)
-        check, _ = fit_face(face, photo, basis, self.config, holdout=CHECK_HOLDOUT)
+        check, _ = fit_face(
+            face,
+            photo,
+            basis,
+            self.config,
+            holdout=CHECK_HOLDOUT,
+        )
         return {
             "result": result,
             "holdout_mm": check["fit"]["rms_holdout_mm"],
@@ -137,21 +158,30 @@ class StudioHandler(SimpleHTTPRequestHandler):
             blends = []
             for b in raw:
                 amount, instance = float(b["amount"]), int(str(b["instance"]))
-                if not math.isfinite(amount) or amount < 0 or not 0 <= instance < 2**64:
+                valid_amount = math.isfinite(amount) and amount >= 0
+                if not valid_amount or not 0 <= instance < 2**64:
                     raise ValueError("bad blend")
-                # The page lists unused parts at 0, which the game would skip.
-                blends.append((reset_amount(amount), ResourceKey(FACE_TYPE, 0, instance)))
+                # Use the reset amount for unused parts.
+                blends.append(
+                    (
+                        reset_amount(amount),
+                        ResourceKey(FACE_TYPE, 0, instance),
+                    ),
+                )
             thumbnails = None
             if body.get("thumbnail") is not None:
                 png = base64.b64decode(body["thumbnail"], validate=True)
                 thumbnails = thumbnail_pngs(png)
-        except (ValueError, KeyError, TypeError):  # bad base64 is a ValueError too
+        except (ValueError, KeyError, TypeError):  # covers bad base64
             self._json(400, {"error": "That preset can’t be saved."})
             return
         payload = preset_package_bytes(name, preset_type, blends, thumbnails)
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
-        self.send_header("Content-Disposition", f'attachment; filename="{name}.package"')
+        self.send_header(
+            "Content-Disposition",
+            f'attachment; filename="{name}.package"',
+        )
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
@@ -172,11 +202,11 @@ def make_server(
     html_dir: Path = HTML_DIR,
     config: Config | None = None,
 ) -> ThreadingHTTPServer:
-    """Bind CAS Studio to 127.0.0.1 and serve static files from ``html_dir``.
+    """Serve CAS Studio on 127.0.0.1 with files from ``html_dir``.
 
-    Use port 0 to let the OS choose an available port. The server serializes access
-    to the caller's landmarker. The caller runs and closes the server and manages
-    the landmarker lifetime.
+    Port 0 lets the OS pick an available port. The server serializes
+    access to the landmarker. The caller runs and closes the server
+    and manages the landmarker lifetime.
     """
 
     class BoundStudioHandler(StudioHandler):

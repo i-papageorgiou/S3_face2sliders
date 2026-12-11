@@ -1,1 +1,1 @@
-"""Photo intake: decode a portrait, check it, and find its face landmarks."""
+"""Decode and validate portraits and find facial landmarks."""
