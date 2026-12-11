@@ -1,10 +1,21 @@
 # face2sliders
 
-face2sliders aims to help you recreate someone’s face shape in The Sims 3. The goal is to take a portrait and calculate the facial slider values you can enter in Create-a-Sim using NRaas MasterController. The current prototype checks photos and uses MediaPipe to locate features such as the eyes, nose, and mouth. It also reads facial slider data from your Sims 3 installation. You can try the photo analysis in CAS Studio, which shows sample slider values while the feature that calculates them from a portrait is in development. [Project handoff and research goals](docs/HANDOFF_sims3_face_to_sliders.md)
+face2sliders is a research prototype for estimating The Sims 3 Create-a-Sim (CAS) facial slider values from a portrait. It detects facial landmarks with MediaPipe, compares them with measured Sims 3 slider movements, and writes a ranked result on the NRaas MasterController scale. Results can also be exported as a face preset.
+
+This is not a finished likeness tool. It fits 2D landmarks rather than reconstructing a complete 3D face, and the results depend on the available slider basis and the photo. The most useful current basis comes from screenshots of sliders measured in CAS. Validation is still limited, so treat estimates and presets as experimental and check them in game.
+
+## Current state
+
+- The first EA slider-extraction pass is feasible with caveats. Young adult female and male heads have been studied; other age and gender combinations are not yet comparably validated. Custom slider mods have not been surveyed.
+- The fitting and export commands work. In-game tests show improvements on several young-adult examples, but the samples are small and do not establish reliable results for arbitrary photos. The blind visual checks so far favored half-strength fits over full-strength fits on two female examples.
+- JSON output is available, as are Face Preset Editor XML and direct `.package` exports. In-game verification of the direct package output and exact agreement between exported preset values and JSON are still open checks.
+- Photo-to-3D reconstruction and broader validation remain research questions, not implemented product features.
+
+The [handoff](docs/HANDOFF_sims3_face_to_sliders.md) defines the goals and scope. The [goal notes](notes/) contain the evidence, caveats, and open questions behind this status.
 
 ## Getting Started
 
-Clone or download the repository and open PowerShell in the project root. The steps below set up a local environment for development and testing. See [Deployment](#deployment) to run CAS Studio.
+Clone the repository and open PowerShell in the project root. These steps set up the development environment. The photo-analysis command works without a Sims 3 installation; extracting the game slider data and fitting faces require a local slider basis.
 
 ### Prerequisites
 
@@ -20,7 +31,7 @@ The project pins Python 3.12 for development. If you need to install it, use uv.
 uv python install 3.12
 ```
 
-For slider extraction, you’ll need your own Sims 3 installation with `FullBuild0.package` and `DeltaBuild0.package` under `GameData/Shared/Packages/`. The photo demo uses the MediaPipe model included in the checkout.
+The MediaPipe model used for photo analysis is included in the checkout. To extract EA slider data, configure access to a Sims 3 installation containing `FullBuild0.package` and `DeltaBuild0.package` under `GameData/Shared/Packages/`. Do not hard-code machine-specific paths; configure them as shown below.
 
 ### Installing
 
@@ -30,7 +41,7 @@ For slider extraction, you’ll need your own Sims 3 installation with `FullBuil
    uv sync --locked
    ```
 
-2. If you need to change the default paths, copy the example configuration to `config.local.toml`. For slider extraction, set `game_install_dir` to the folder that contains `GameData`. The `F2S_GAME_DIR` and `F2S_MODS_DIR` environment variables override the corresponding settings.
+2. Copy the example configuration and set `game_install_dir` to the folder that contains `GameData`. Set `mods_dir` if you need to point to a specific Mods folder. The `F2S_GAME_DIR` and `F2S_MODS_DIR` environment variables override these paths. `config.local.toml` is local configuration and should not be committed.
 
    ```powershell
    Copy-Item config.example.toml config.local.toml
@@ -42,18 +53,28 @@ For slider extraction, you’ll need your own Sims 3 installation with `FullBuil
    uv run face2sliders config
    ```
 
-Try the photo workflow with a centered, straight-on portrait of one person. With the default settings, an accepted image produces `data/faces/portrait.face.json` with 478 facial landmarks, head pose, and expression scores.
+Use a centered, front-facing photo of one person with a neutral expression. `digest` checks the image and, if usable, saves 478 facial landmarks, head pose, and expression scores as JSON. It does not calculate slider values.
 
 ```powershell
 uv run face2sliders digest "C:\path\to\portrait.jpg"
 Get-Content data/faces/portrait.face.json
 ```
 
-To try slider extraction, run the command below after configuring your Sims 3 installation. It writes a slider basis (`.npz`) and a head mesh with landmark markers (`.obj`) to `data/basis/` by default. [Slider extraction findings](notes/goal1_extraction.md)
+To extract the EA slider basis, configure your Sims 3 installation and run `convert`. It writes a mesh-derived basis (`.npz`) and a head mesh with landmark markers (`.obj`) to `data/basis/`. This mesh basis is a fallback for fitting; current validation indicates that a basis measured from in-game CAS screenshots gives better young-adult results. Building that game basis requires calibration presets and CAS screenshots; see the [source guide](src/README.md) and [evaluation findings](notes/goal7_evaluation.md).
 
 ```powershell
 uv run face2sliders convert --age-gender young_adult_female
 ```
+
+Fit a photo directly, or pass the `.face.json` created by `digest`. The default age and gender is young adult female. `fit` writes the JSON result; `--package` and `--fpe-xml` optionally write presets as well. The command uses a locally available game-measured basis when present, otherwise it falls back to the mesh basis. The output is an estimate, not a guarantee of visual likeness.
+
+```powershell
+uv run face2sliders fit "C:\path\to\portrait.jpg" --age-gender young_adult_female --out data/portrait.json --package data/portrait.package
+```
+
+The package or XML is an output file only. face2sliders never installs it or writes to the game, Mods folder, or saves; the user copies a package into `Mods\Packages`. See [preset export findings](notes/goal8_export.md) for what has and has not been verified.
+
+To try the browser-based CAS Studio with local photo analysis and fitting, see [CAS Studio](#cas-studio).
 
 ## Running the tests
 
@@ -63,7 +84,7 @@ Run the automated suite from the repository root. It covers configuration, photo
 uv run pytest
 ```
 
-### End-to-end tests
+### Integration checks
 
 The local HTTP round-trip test checks that CAS Studio’s server can serve a page and return photo analysis as JSON using a test landmarker. A separate smoke test runs the bundled MediaPipe model on a blank image and checks that it reports no face.
 
@@ -86,9 +107,9 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-## Deployment
+## CAS Studio
 
-CAS Studio runs as a local development server. Start it from the repository root so it can find the HTML assets and the bundled model. The server listens at `127.0.0.1:8765` by default and opens [CAS Studio](http://127.0.0.1:8765/cas-studio.html) in your browser.
+CAS Studio is a local prototype for photo analysis and slider fitting, not a hosted service. Start it from the repository root so it can find the HTML assets and bundled model. The server listens at `127.0.0.1:8765` by default and opens [CAS Studio](http://127.0.0.1:8765/cas-studio.html) in your browser.
 
 ```powershell
 uv run face2sliders serve
