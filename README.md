@@ -138,7 +138,7 @@ uv run face2sliders --version
 
 ## Authors
 
-- **Ilias Papageorgiou.**
+- **Ilias Papageorgiou**
 - **Natasha Guharoy**
 
 ## License
