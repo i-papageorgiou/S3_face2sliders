@@ -1,6 +1,6 @@
 # Source layout
 
-All code lives in the `face2sliders` package. The plan behind each subpackage is in [docs/HANDOFF_sims3_face_to_sliders.md](../docs/HANDOFF_sims3_face_to_sliders.md), and findings so far go in [notes/](../notes/).
+All code lives in the `face2sliders` package.
 
 > **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/` and the JSON part of `export/` have a first, unvalidated version; `eval/` has a first landmark comparison (`compare.py`: photo vs model vs in-game screenshot). Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
 
