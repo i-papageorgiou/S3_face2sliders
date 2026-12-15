@@ -11,8 +11,6 @@ This is not a finished likeness tool. It fits 2D landmarks rather than reconstru
 - JSON output is available, as are Face Preset Editor XML and direct `.package` exports. In-game verification of the direct package output and exact agreement between exported preset values and JSON are still open checks.
 - Photo-to-3D reconstruction and broader validation remain research questions, not implemented product features.
 
-The [handoff](docs/HANDOFF_sims3_face_to_sliders.md) defines the goals and scope. The [goal notes](notes/) contain the evidence, caveats, and open questions behind this status.
-
 ## Getting Started
 
 Clone the repository and open PowerShell in the project root. These steps set up the development environment. The photo-analysis command works without a Sims 3 installation; extracting the game slider data and fitting faces require a local slider basis.
@@ -31,7 +29,7 @@ The project pins Python 3.12 for development. If you need to install it, use uv.
 uv python install 3.12
 ```
 
-The MediaPipe model used for photo analysis is included in the checkout. To extract EA slider data, configure access to a Sims 3 installation containing `FullBuild0.package` and `DeltaBuild0.package` under `GameData/Shared/Packages/`. Do not hard-code machine-specific paths; configure them as shown below.
+For EA slider extraction, you need a Sims 3 installation with `FullBuild0.package` and `DeltaBuild0.package` under `GameData/Shared/Packages/`. Configure the game path during setup.
 
 ### Installing
 
@@ -41,13 +39,15 @@ The MediaPipe model used for photo analysis is included in the checkout. To extr
    uv sync --locked
    ```
 
-2. Copy the example configuration and set `game_install_dir` to the folder that contains `GameData`. Set `mods_dir` if you need to point to a specific Mods folder. The `F2S_GAME_DIR` and `F2S_MODS_DIR` environment variables override these paths. `config.local.toml` is local configuration and should not be committed.
+2. Save Google's version 1 Face Landmarker model as `docs/face_landmarker.task` under the repository root. Create the `docs/` folder if needed. This bundle includes the reference mesh used by `convert`. [Download the Face Landmarker model](https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task)
+
+3. Copy the example configuration. For slider extraction, set `game_install_dir` to the folder that contains `GameData`. Set `mods_dir` if you use a specific Mods folder, and set `landmarker_model` if you saved the model at a different path. The `F2S_GAME_DIR` and `F2S_MODS_DIR` environment variables override the corresponding game and Mods paths. Keep `config.local.toml` local.
 
    ```powershell
    Copy-Item config.example.toml config.local.toml
    ```
 
-3. Check the resolved paths.
+4. Check the resolved paths.
 
    ```powershell
    uv run face2sliders config
@@ -60,7 +60,7 @@ uv run face2sliders digest "C:\path\to\portrait.jpg"
 Get-Content data/faces/portrait.face.json
 ```
 
-To extract the EA slider basis, configure your Sims 3 installation and run `convert`. It writes a mesh-derived basis (`.npz`) and a head mesh with landmark markers (`.obj`) to `data/basis/`. This mesh basis is a fallback for fitting; current validation indicates that a basis measured from in-game CAS screenshots gives better young-adult results. Building that game basis requires calibration presets and CAS screenshots; see the [source guide](src/README.md) and [evaluation findings](notes/goal7_evaluation.md).
+To extract the EA slider basis, configure your Sims 3 installation and run `convert`. It writes a mesh-derived basis (`.npz`) and a head mesh with landmark markers (`.obj`) to `data/basis/`. Current young-adult results favor a basis measured from in-game CAS screenshots. Building it requires calibration presets and screenshots. [Source and calibration guide](src/README.md)
 
 ```powershell
 uv run face2sliders convert --age-gender young_adult_female
@@ -72,13 +72,13 @@ Fit a photo directly, or pass the `.face.json` created by `digest`. The default 
 uv run face2sliders fit "C:\path\to\portrait.jpg" --age-gender young_adult_female --out data/portrait.json --package data/portrait.package
 ```
 
-The package or XML is an output file only. face2sliders never installs it or writes to the game, Mods folder, or saves; you copy a package into `Mods\Packages`. See [preset export findings](notes/goal8_export.md) for what has and has not been verified.
+The app writes the export to the output path you choose. To try a package in CAS, copy it into `Mods\Packages`. [Current validation status](#current-state)
 
 To try the browser-based CAS Studio with local photo analysis and fitting, see [CAS Studio](#cas-studio).
 
 ## Running the tests
 
-Run the automated suite from the repository root. It covers configuration, photo validation, and Sims 3 resource parsing and slider geometry.
+Save the Face Landmarker model at the default path, `docs/face_landmarker.task`, before running the automated suite from the repository root. The suite covers configuration, photo validation, Sims 3 resource parsing, and slider geometry. [Model setup](#installing)
 
 ```powershell
 uv run pytest
@@ -86,7 +86,7 @@ uv run pytest
 
 ### Integration checks
 
-The local HTTP round-trip test checks that CAS Studio’s server can serve a page and return photo analysis as JSON using a test landmarker. A separate smoke test runs the bundled MediaPipe model on a blank image and checks that it reports no face.
+The local HTTP round-trip test checks that CAS Studio’s server can serve a page and return photo analysis as JSON using a test landmarker. A separate smoke test runs the locally installed MediaPipe model on a blank image and checks that it reports no face.
 
 ```powershell
 uv run pytest tests/test_face_digestion.py -k "server_round_trip or real_model"
@@ -109,7 +109,7 @@ uv run ruff format --check .
 
 ## CAS Studio
 
-CAS Studio is a local prototype for photo analysis and slider fitting, not a hosted service. Start it from the repository root so it can find the HTML assets and bundled model. The server listens at 127.0.0.1:8765 by default and opens CAS Studio in your browser. The version on [GitHub Pages](https://i-papageorgiou.github.io/S3_face2sliders/html/cas-studio.html) is a preview of the interface only. Photo analysis needs the Python server, which GitHub Pages cannot run, so uploading a face there shows an error.
+CAS Studio runs photo analysis and slider fitting through a local Python server. Start it from the repository root so it can find the HTML assets and your local model. By default, the server listens at `127.0.0.1:8765` and opens CAS Studio in your browser. The GitHub Pages version previews the interface, and photo uploads require the local server. [CAS Studio preview](https://i-papageorgiou.github.io/S3_face2sliders/html/cas-studio.html)
 
 ```powershell
 uv run face2sliders serve
@@ -126,7 +126,7 @@ uv run face2sliders serve
 
 ## Contributing
 
-Use the source guide to find the relevant pipeline stage. In your pull request, describe what changed and which checks you ran. Record feasibility findings in the relevant goal note. [Source layout](src/README.md) · [Research notes](notes/) · [Findings template](notes/_TEMPLATE.md)
+Use the source guide to find the relevant pipeline stage. In your pull request, describe what changed and which checks you ran. Record new research findings in this README with the test setup, results, and limitations. [Source layout](src/README.md)
 
 ## Versioning
 
@@ -143,9 +143,9 @@ uv run face2sliders --version
 
 ## License
 
-Keep Sims 3 game files, custom slider data, and extracted datasets local. [Licensing and distribution notes](docs/HANDOFF_sims3_face_to_sliders.md#7-legal--distribution-notes) · [CAS Studio asset credits](html/assets/SOURCES.md)
+Keep Sims 3 game files, custom slider data, and extracted datasets local. [CAS Studio asset credits](html/assets/SOURCES.md)
 
 ## Acknowledgments
 
-- The Sims modding community for documenting the game’s package and slider formats. [Slider format references](docs/sims3_slider_formats.md)
-- LazyDuchess for Face Preset Editor, which informs the planned preset export. [Face Preset Editor](https://github.com/LazyDuchess/FacePresetEditor)
+- The Sims modding community for documenting the game’s package and slider formats.
+- LazyDuchess for Face Preset Editor, which informs the preset export. [Face Preset Editor](https://github.com/LazyDuchess/FacePresetEditor)
