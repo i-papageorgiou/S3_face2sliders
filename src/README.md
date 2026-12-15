@@ -2,7 +2,7 @@
 
 All code lives in the `face2sliders` package.
 
-> **Status:** `face_digestion/` (photo checks, face landmarks, the local CAS Studio server) and `slider_basis/` (the EA slider basis) work. `conversion_fit/` and the JSON part of `export/` have a first, unvalidated version; `eval/` has a first landmark comparison (`compare.py`: photo vs model vs in-game screenshot). Everything else below describes the *intended* design, which is the handoff's working hypothesis. The research phase exists to test it, so expect the design to change.
+> The prototype implements photo checks, landmark extraction, the local CAS Studio server, EA slider extraction, fitting, preset export, and in-game calibration. [Current validation status](../README.md#current-state)
 
 The pipeline has three steps:
 
@@ -60,7 +60,7 @@ Settings come from `config.local.toml` and the `F2S_GAME_DIR` / `F2S_MODS_DIR` e
 ### `face_digestion/`
 Turns a portrait into face landmarks with the **MediaPipe Face Landmarker**: 478 3D landmarks, face blendshape scores and a facial transformation matrix.
 - `main.py` decodes the photo and checks it: one face, large enough, centred, facing the camera, neutral expression.
-- `landmarks.py` loads the model. Its file is [docs/face_landmarker.task](../docs/face_landmarker.task), found through `config.landmarker_model`.
+- `landmarks.py` loads the locally installed model from `config.landmarker_model`. [Model setup](../README.md#installing)
 - `server.py` serves the CAS Studio page in [html/](../html/) and analyses uploaded photos on this computer only. For a usable photo it also runs the slider fit with `fit`'s default settings and the page's age and gender, so the page shows the values `face2sliders fit` would write. A second fit with 30% of the landmarks hidden gives the page its held-out error.
 
 Other photo-to-3D models (3DDFA_V2, DECA/EMOCA, MICA, ...) could be added here behind the same interface, only after their license has been checked.
@@ -109,9 +109,9 @@ The result is the list shown to you: slider name, source, CAS panel and value, w
 
 ### `export/`
 Writes the result to the output paths it is given. It never writes into the game or Mods folders.
-- **JSON** (always, `result.py`): the ranked slider list, plus each slider's FACE resource key and raw weight. The schema is under "Output file" in the [handoff](../docs/HANDOFF_sims3_face_to_sliders.md).
+- **JSON** holds the ranked slider list, including each slider's FACE resource key and raw weight. [Result format](face2sliders/export/result.py)
 - **Preset package** (with `--package <file>`, `package.py`): a ready `.package` holding one `Head` preset (CBLN) with every slider, plus every other face part at 0 so the result doesn't depend on the face it is applied to. Copy it into `Mods\Packages`, and it appears at the end of CAS's Head & Ears row. The preset is named `f2s_<photo name>`, and the name sets its in-game ID, so a later run on the same photo replaces the earlier preset. Packages saved from CAS Studio are named instead after a required name typed in the form (`f2s_<name>`, up to 30 characters) and carry a thumbnail showing that name on a chosen color, at the three sizes CAS reads, since the game shows no preset names.
-- **Face Preset Editor XML** (with `--fpe-xml <file>`, `fpe_xml.py`): the same preset for [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, to check or tweak before converting it. Both formats are in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
+- **Face Preset Editor XML** gives you an editable copy of the preset. Export it with `--fpe-xml <file>` and open it in Face Preset Editor on Windows. [XML exporter](face2sliders/export/fpe_xml.py) · [Face Preset Editor](https://github.com/LazyDuchess/FacePresetEditor)
 
 ## Checking the result
 
@@ -130,7 +130,7 @@ STEP 1: READ IN THE FACE (per photo)
   photo(s)
      │
      ▼
-  face_digestion ──► checks + 478 face landmarks              ◄── docs/face_landmarker.task
+  face_digestion ──► checks + 478 face landmarks              ◄── local Face Landmarker model
      │
      │
 STEP 2: UNDERSTAND THE SIMS FACE DATA (once per install)
