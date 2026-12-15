@@ -40,8 +40,7 @@ eval_outputs/
 *.face.json
 
 # Others
-docs/*
-!docs/example_face.json
+/docs/
 
 # Model weights
 *.pth
@@ -54,15 +53,24 @@ docs/*
 *.bin
 *.tflite
 *.task
-!docs/face_landmarker.task
 
 # Third-party code cloned for Goal 4 (e.g. 3DDFA_V2)
 /third_party/
 
-# Claude Code local settings (already ignored on this Mac by the global git ignore)
-.claude/settings.local.json
-
-/docs/reference_repos
+# Claude files: settings, memory, instructions (anywhere in the repo)
+.claude/
+**/.claude/
 CLAUDE.md
-/docs/web_cas_head_editor_feasibility.md
-/docs/slides
+**/CLAUDE.md
+CLAUDE.local.md
+**/CLAUDE.local.md
+
+# Handover and plan documents (local only)
+*HANDOFF*.md
+*handoff*.md
+*HANDOVER*.md
+*handover*.md
+*plan*.md
+*PLAN*.md
+*Plan*.md
+**/finalplans/
