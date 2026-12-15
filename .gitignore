@@ -16,7 +16,7 @@ dist/
 # Local config (machine-specific paths)
 config.local.toml
 
-# Extracted datasets stay local by default. Game assets may be committed elsewhere (see CLAUDE.md)
+# Extracted datasets stay local by default. Game assets may be committed elsewhere
 data/*
 !data/.gitkeep
 *.package
@@ -57,7 +57,7 @@ eval_outputs/
 # Third-party code cloned for Goal 4 (e.g. 3DDFA_V2)
 /third_party/
 
-# Claude files: settings, memory, instructions (anywhere in the repo)
+# Local tool files: settings, memory, instructions (anywhere in the repo)
 .claude/
 **/.claude/
 CLAUDE.md

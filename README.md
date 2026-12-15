@@ -72,7 +72,7 @@ Fit a photo directly, or pass the `.face.json` created by `digest`. The default 
 uv run face2sliders fit "C:\path\to\portrait.jpg" --age-gender young_adult_female --out data/portrait.json --package data/portrait.package
 ```
 
-The package or XML is an output file only. face2sliders never installs it or writes to the game, Mods folder, or saves; the user copies a package into `Mods\Packages`. See [preset export findings](notes/goal8_export.md) for what has and has not been verified.
+The package or XML is an output file only. face2sliders never installs it or writes to the game, Mods folder, or saves; you copy a package into `Mods\Packages`. See [preset export findings](notes/goal8_export.md) for what has and has not been verified.
 
 To try the browser-based CAS Studio with local photo analysis and fitting, see [CAS Studio](#cas-studio).
 

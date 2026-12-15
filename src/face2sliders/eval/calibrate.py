@@ -9,7 +9,7 @@ three steps:
    default preset (every face part at 0) and a few half-strength checks
    of how straight-line the sliders are. Each preset carries a numbered
    thumbnail, and ``manifest.json`` lists them.
-2. ``crop``: the user's CAS screenshots, one per preset, named by the
+2. ``crop``: the operator's CAS screenshots, one per preset, named by the
    preset's number (``001.png`` or ``001_EyeDistance_+256.png``), are
    cut to the head and their face landmarks saved. The box is placed
    around the face in the default shot and kept for every shot, so any
@@ -322,7 +322,7 @@ def marker_image(marker: int, side: int) -> Image.Image:
 def label_png(shot: Shot, age_gender: str) -> bytes:
     """A 256 px thumbnail: a marker the screenshot helper reads, on a
     white square, then the shot's number and, small, its age and
-    gender, slider and value for the user.
+    gender, slider and value for the operator.
     """
     detail = f"{tag(age_gender)} {shot.slider or 'default'} " + (
         f"{shot.masterController:+d}" if shot.half is not None else "all 0"

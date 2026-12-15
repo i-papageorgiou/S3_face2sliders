@@ -1,6 +1,6 @@
 """Build a Sims 3 face preset package with one compound blend (CBLN).
 
-The user installs the output by copying it into ``Mods\\Packages``.
+Install the output by copying it into ``Mods\\Packages``.
 The CBLN layout matches EA's FullBuild0 presets and Face Preset
 Editor's output byte for byte. See docs/sims3_slider_formats.md,
 section 5. Each preset needs a unique name because the FNV64 hash of

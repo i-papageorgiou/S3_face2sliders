@@ -849,7 +849,7 @@
         });
     }
 
-    // The preset is named after the name the user typed (also the thumbnail text): f2s_<name>.
+    // The preset is named after the name typed in the form (also the thumbnail text): f2s_<name>.
     // The name sets the preset's ID in the game, so saving again under the same name replaces
     // the earlier preset. Accents are dropped and other characters become "_", since the name is
     // also the file name and the app accepts only A–Z, 0–9, "_" and "-". Empty if nothing is left.
@@ -908,7 +908,7 @@
     $("saveOne").addEventListener("click", savePackage);
 
     // Thumbnail: the game shows a PNG in the preset's .package in place of a rendered face, and
-    // shows no preset names, so a color and a short text tell the user's presets apart. The
+    // shows no preset names, so a color and a short text tell presets apart. The
     // preview canvas is the 256 px picture that gets saved; the app makes the smaller sizes.
     const THUMB_COLORS = [
       { color: "#1a6cc0", label: "Blue" },

@@ -18,7 +18,7 @@ The sections below follow that order.
 src/face2sliders/
 ├── __init__.py         Package version
 ├── cli.py              Command-line entry point (`uv run face2sliders ...`)
-├── config.py           Resolves game/Mods paths and user settings
+├── config.py           Resolves game/Mods paths and local settings
 │
 │   Step 1: read in the face
 ├── face_digestion/     photo -> checks + 478 face landmarks
@@ -97,20 +97,20 @@ This stage joins Steps 1 and 2. The photo and the Sims head use the same MediaPi
 
 **Fitting** solves for the slider weights that best reproduce the aligned face, treating the head as `base + Σ weight_i × delta_i`.
 
-- bounded least squares (bounds = the user's legal slider range),
+- bounded least squares (bounds = the legal slider range),
 - an elastic net penalty, so the result is sparse and stable,
 - each direction of a bidirectional slider as its own weight, never both active,
 - optionally, camera terms solved for beside the sliders,
 - stylization handling (fit raw geometry vs. fit the offset from an average human face).
 
-**MasterController mapping** converts between fitted weights and the values MasterController shows in CAS (about -256…256, scaled by the user's multiplier). A bidirectional slider maps two non-negative FACE weights to one signed MasterController value. A slider with one FACE half uses values from zero upward. The mapping also records any sliders that don't combine additively.
+**MasterController mapping** converts between fitted weights and the values MasterController shows in CAS (about -256…256, scaled by the MasterController multiplier). A bidirectional slider maps two non-negative FACE weights to one signed MasterController value. A slider with one FACE half uses values from zero upward. The mapping also records any sliders that don't combine additively.
 
-The result is the list the user sees: slider name, source, CAS panel and value, which they type into CAS by hand.
+The result is the list shown to you: slider name, source, CAS panel and value, which they type into CAS by hand.
 
 ### `export/`
 Writes the result to the output paths it is given. It never writes into the game or Mods folders.
 - **JSON** (always, `result.py`): the ranked slider list, plus each slider's FACE resource key and raw weight. The schema is under "Output file" in the [handoff](../docs/HANDOFF_sims3_face_to_sliders.md).
-- **Preset package** (with `--package <file>`, `package.py`): a ready `.package` holding one `Head` preset (CBLN) with every slider, plus every other face part at 0 so the result doesn't depend on the face it is applied to. The user copies it into `Mods\Packages`, and it appears at the end of CAS's Head & Ears row. The preset is named `f2s_<photo name>`, and the name sets its in-game ID, so a later run on the same photo replaces the earlier preset. Packages saved from CAS Studio are named instead after a required name the user types (`f2s_<name>`, up to 30 characters) and carry a thumbnail showing that name on a chosen color, at the three sizes CAS reads, since the game shows no preset names.
+- **Preset package** (with `--package <file>`, `package.py`): a ready `.package` holding one `Head` preset (CBLN) with every slider, plus every other face part at 0 so the result doesn't depend on the face it is applied to. Copy it into `Mods\Packages`, and it appears at the end of CAS's Head & Ears row. The preset is named `f2s_<photo name>`, and the name sets its in-game ID, so a later run on the same photo replaces the earlier preset. Packages saved from CAS Studio are named instead after a required name typed in the form (`f2s_<name>`, up to 30 characters) and carry a thumbnail showing that name on a chosen color, at the three sizes CAS reads, since the game shows no preset names.
 - **Face Preset Editor XML** (with `--fpe-xml <file>`, `fpe_xml.py`): the same preset for [Face Preset Editor](../docs/sims3_face-preset-program/) on the Windows PC, to check or tweak before converting it. Both formats are in [sims3_slider_formats.md](../docs/sims3_slider_formats.md), section 5.
 
 ## Checking the result
@@ -150,7 +150,7 @@ STEP 3: APPLY IT TO SIMS 3
      │                          (+ FACE key and raw weight per slider)
      │             ► Face Preset Editor XML, one Head preset (optional)
      │
-     ├──► user types the values into CAS by hand
+     ├──► you type the values into CAS by hand
      │
      └──► user, on the Windows PC: Face Preset Editor (XML → .compblend)
                                    ──► s3pe (.package in Mods) ──► pick the preset in CAS

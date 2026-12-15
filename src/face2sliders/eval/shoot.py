@@ -1,7 +1,7 @@
 """Screenshot helper for the in-game calibration (macOS): one key press
 per preset, any order.
 
-While it runs, the user applies the calibration presets in CAS in
+While it runs, the operator applies the calibration presets in CAS in
 whatever order the grid shows them. With the mouse still on the applied
 preset, a press of the right Option key captures the game window. CAS
 draws the preset under the mouse larger than the rest, with a white
@@ -109,7 +109,7 @@ HOST_APPS = {
 
 
 class ShootError(RuntimeError):
-    """Something the user should hear about; ``spoken`` is the short
+    """Something the operator should hear about; ``spoken`` is the short
     version for the voice.
     """
 
