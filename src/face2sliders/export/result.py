@@ -1,4 +1,4 @@
-"""Write version 1 of the handoff's JSON result format."""
+"""Write version 1 of the JSON slider result."""
 
 from __future__ import annotations
 

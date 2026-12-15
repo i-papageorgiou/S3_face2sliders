@@ -2,10 +2,8 @@
 
 Install the output by copying it into ``Mods\\Packages``.
 The CBLN layout matches EA's FullBuild0 presets and Face Preset
-Editor's output byte for byte. See docs/sims3_slider_formats.md,
-section 5. Each preset needs a unique name because the FNV64 hash of
-that name gives the resource ID used in Face Preset Editor's s3pe
-file names.
+Editor's output byte for byte. The FNV64 hash of each preset's name
+gives the resource ID used in Face Preset Editor's s3pe file names.
 """
 
 from __future__ import annotations
@@ -36,7 +34,7 @@ REGION_TYPES = {"Head": HEAD, "Eyes": EYES, "Nose": NOSE, "Mouth": MOUTH}
 # Square thumbnails use the preset ID and an age and gender group,
 # with one RGBA PNG per size and human group. This follows EA's
 # CasThumbnails.package. The supplied thumbnails replace the rendered
-# face. See docs/sims3_slider_formats.md, section 5.
+# face.
 THUMB_TYPES = {32: 0x626F60CC, 128: 0x626F60CD, 256: 0x626F60CE}
 _AGE_FLAGS = (2, 4, 8, 0x10, 0x20, 0x40)
 _GENDER_FLAGS = (0x11000, 0x12000)

@@ -1,7 +1,6 @@
 """Parsers for the Sims 3 resources behind a facial slider.
 
-Layouts follow docs/sims3_slider_formats.md, with corrections from the
-game files.
+Resource layouts were checked against the game's package files.
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ VPXY_TYPE = 0x736884F1  # proxy from a FACE bone pose to a BOND
 SKIN_TYPE = 0x00AE6C67  # "BONE"/skcon: names and inverse rest transforms
 RIG_TYPE = 0x8EAF13DE  # DeltaBuild0 holds the readable skeletons
 
-# FACE facial region flags (docs section 2).
+# Facial region flags stored in FACE resources.
 REGION_FLAGS = {
     "Eyes": 0x001,
     "Nose": 0x002,

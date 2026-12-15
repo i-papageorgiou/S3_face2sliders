@@ -1,6 +1,5 @@
 """Write Face Preset Editor XML with all sliders in one Head preset.
 
-Section 5 of docs/sims3_slider_formats.md documents the XML format.
 Use Tools → Batch Convert XMLs in Face Preset Editor to make a
 .compblend preset, then package it with s3pe. The editor also allows
 inspection and adjustment before packaging.

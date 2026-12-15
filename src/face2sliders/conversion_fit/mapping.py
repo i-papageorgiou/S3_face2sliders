@@ -1,10 +1,10 @@
 """Map FACE weights to MasterController values and CAS panels.
 
-From the NRaas source (docs/sims3_slider_formats.md, section 7): display
-= round(256 × weight), whatever the Slider Multiple setting, which only
-widens the range. A two-way slider (two FACE halves) shows its negative
-side as a negative number; a slider with one FACE half is one-way (docs
-section 6). Not yet checked in game.
+The NRaas source converts weights to display steps with
+``round(256 × weight)``. Slider Multiple widens the available range.
+The negative half of a two-way slider displays a negative value.
+A slider with one FACE half is one-way. CAS readback still needs an
+in-game check.
 """
 
 from __future__ import annotations
