@@ -13,6 +13,6 @@ mods_dir = "C:/Users/<you>/Documents/Electronic Arts/The Sims 3/Mods/Packages"
 # Where extracted datasets are written. Never commit its contents.
 data_dir = "data"
 
-# NRaas MasterController slider-range multiplier you play with.
+# NRaas MasterController slider-range multiplier you play with (feature not yet implemented).
 mastercontroller_multiplier = 1.0
 
