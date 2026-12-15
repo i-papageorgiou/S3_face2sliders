@@ -1,6 +1,6 @@
 # Image sources
 
-All images here are © Electronic Arts (The Sims 3 interface). They were downloaded from fan wikis on 2026-10-21. Keep the repo private while they are in it (see CLAUDE.md).
+All images here are © Electronic Arts (The Sims 3 interface). They were downloaded from fan wikis on 2026-10-21
 
 | File | Source |
 |---|---|
