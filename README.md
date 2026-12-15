@@ -109,7 +109,7 @@ uv run ruff format --check .
 
 ## CAS Studio
 
-CAS Studio is a local prototype for photo analysis and slider fitting, not a hosted service. Start it from the repository root so it can find the HTML assets and bundled model. The server listens at `127.0.0.1:8765` by default and opens [CAS Studio](http://127.0.0.1:8765/cas-studio.html) in your browser.
+CAS Studio is a local prototype for photo analysis and slider fitting, not a hosted service. Start it from the repository root so it can find the HTML assets and bundled model. The server listens at 127.0.0.1:8765 by default and opens CAS Studio in your browser. The version on [GitHub Pages](https://i-papageorgiou.github.io/S3_face2sliders/html/cas-studio.html) is a preview of the interface only. Photo analysis needs the Python server, which GitHub Pages cannot run, so uploading a face there shows an error.
 
 ```powershell
 uv run face2sliders serve
